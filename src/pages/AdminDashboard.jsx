@@ -121,13 +121,23 @@ function Overview({ stats, events }) {
 function FamiliesTable({ families, onRefresh }) {
   const { showToast } = useToast()
   const [q, setQ] = useState('')
+  const [filterSource, setFilterSource] = useState('all') // 'all' | 'manual' | 'master'
   const [deletingId, setDeletingId] = useState(null)
   const [deleteConfirm, setDeleteConfirm] = useState({ open: false, family: null })
   
-  const filtered = families.filter((f) => 
-    (f.surname || '').toLowerCase().includes(q.toLowerCase()) || 
-    (f.hof_its || '').includes(q)
-  )
+  const manualCount = families.filter(f => f.is_manual || f.manual).length
+  const masterCount = families.length - manualCount
+
+  const filtered = families.filter((f) => {
+    const isManual = !!(f.is_manual || f.manual)
+    if (filterSource === 'manual' && !isManual) return false
+    if (filterSource === 'master' && isManual) return false
+
+    return (
+      (f.surname || '').toLowerCase().includes(q.toLowerCase()) || 
+      (f.hof_its || '').includes(q)
+    )
+  })
 
   const handleDeleteSingle = async () => {
     if (!deleteConfirm.family) return
@@ -159,10 +169,52 @@ function FamiliesTable({ families, onRefresh }) {
 
   return (
     <Card className="p-5 sm:p-6">
-      <div className="flex items-center justify-between mb-4 gap-3 flex-wrap">
-        <h2 className="font-display text-xl font-semibold text-emerald-deep flex items-center gap-2">
-          All Families <Badge tone="neutral">{filtered.length}</Badge>
-        </h2>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-4 gap-3 flex-wrap">
+        <div className="flex items-center gap-3 flex-wrap">
+          <h2 className="font-display text-xl font-semibold text-emerald-deep flex items-center gap-2">
+            Families <Badge tone="neutral">{filtered.length}</Badge>
+          </h2>
+
+          {/* Filter Pills */}
+          <div className="flex items-center gap-1.5 bg-ivory-soft p-1 rounded-xl border border-ivory-line text-xs font-medium">
+            <button
+              onClick={() => setFilterSource('all')}
+              className={`px-3 py-1.5 rounded-lg transition-all ${
+                filterSource === 'all'
+                  ? 'bg-emerald-deep text-white shadow-xs font-semibold'
+                  : 'text-ink/60 hover:text-ink hover:bg-white/50'
+              }`}
+            >
+              All ({families.length})
+            </button>
+            <button
+              onClick={() => setFilterSource('manual')}
+              className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1 ${
+                filterSource === 'manual'
+                  ? 'bg-emerald-deep text-white shadow-xs font-semibold'
+                  : 'text-ink/60 hover:text-ink hover:bg-white/50'
+              }`}
+            >
+              <span>📝 Manual Entries</span>
+              <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                filterSource === 'manual' ? 'bg-white/20 text-white' : 'bg-gold-light text-gold-deep'
+              }`}>
+                {manualCount}
+              </span>
+            </button>
+            <button
+              onClick={() => setFilterSource('master')}
+              className={`px-3 py-1.5 rounded-lg transition-all ${
+                filterSource === 'master'
+                  ? 'bg-emerald-deep text-white shadow-xs font-semibold'
+                  : 'text-ink/60 hover:text-ink hover:bg-white/50'
+              }`}
+            >
+              Master Data ({masterCount})
+            </button>
+          </div>
+        </div>
+
         <div className="flex items-center gap-3">
           <Input placeholder="Search surname or ITS…" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
           <Button variant="ghost" className="text-wine border border-wine/20 hover:bg-wine/5" onClick={handleDeleteAll}>

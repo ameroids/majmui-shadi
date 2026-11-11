@@ -366,11 +366,24 @@ export async function updateManualFamily(familyId, { hof_its, surname, members }
 }
 
 export async function getAllFamilies() {
-  const { data: families, error } = await supabase
-    .from('families')
-    .select('*, family_members(id)')
-  if (error) return []
-  return families.map(f => ({
+  let allFams = []
+  let from = 0
+  const step = 1000
+
+  while (true) {
+    const { data, error } = await supabase
+      .from('families')
+      .select('*, family_members(id)')
+      .range(from, from + step - 1)
+      .order('surname', { ascending: true })
+
+    if (error || !data || data.length === 0) break
+    allFams = allFams.concat(data)
+    if (data.length < step) break
+    from += step
+  }
+
+  return allFams.map(f => ({
     ...f,
     members: f.family_members || []
   }))
@@ -743,12 +756,23 @@ export async function getAllInvitations() {
 }
 
 export async function getAllInvitees() {
-  const { data: invitees, error } = await supabase
-    .from('invitees')
-    .select('*, users(display_name, username, role), invitation_member_events(rsvp_status, events(id, event_name))')
-    .order('created_at', { ascending: false })
-  if (error) return []
-  return invitees
+  let all = []
+  let from = 0
+  const step = 1000
+
+  while (true) {
+    const { data, error } = await supabase
+      .from('invitees')
+      .select('*, users(display_name, username, role), invitation_member_events(rsvp_status, events(id, event_name))')
+      .range(from, from + step - 1)
+      .order('created_at', { ascending: false })
+
+    if (error || !data || data.length === 0) break
+    all = all.concat(data)
+    if (data.length < step) break
+    from += step
+  }
+  return all
 }
 
 export async function getBridesAndGrooms() {
@@ -758,9 +782,22 @@ export async function getBridesAndGrooms() {
       .select('id, username, display_name, role, extra_thaals, total_amount_due, amount_collected, payment_method, payment_date, installments')
       .in('role', ['bride', 'groom'])
       .order('display_name', { ascending: true }),
-    supabase
-      .from('invitees')
-      .select('id, bride_groom_user_id')
+    (async () => {
+      let allInv = []
+      let from = 0
+      const step = 1000
+      while (true) {
+        const { data, error } = await supabase
+          .from('invitees')
+          .select('id, bride_groom_user_id')
+          .range(from, from + step - 1)
+        if (error || !data || data.length === 0) break
+        allInv = allInv.concat(data)
+        if (data.length < step) break
+        from += step
+      }
+      return { data: allInv }
+    })()
   ])
   
   if (error) return []
@@ -1034,8 +1071,9 @@ export async function getAdminStats() {
   const { count: familiesCount } = await supabase.from('families').select('*', { count: 'exact', head: true })
   
   // Get all invitees to calculate RSVP stats and family counts
+  const { count: exactInviteesCount } = await supabase.from('invitees').select('*', { count: 'exact', head: true })
   const { data: allInvitees } = await supabase.from('invitees').select('id, family_id')
-  const inviteesCount = allInvitees ? allInvitees.length : 0
+  const inviteesCount = exactInviteesCount !== null && exactInviteesCount !== undefined ? exactInviteesCount : (allInvitees ? allInvitees.length : 0)
   const familyIds = new Set((allInvitees || []).map((i) => i.family_id))
   
   // Get RSVPs from invitation_member_events where invitation is Sent
