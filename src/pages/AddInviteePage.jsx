@@ -10,7 +10,7 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import { searchFamiliesByName, getFamilyWithMembersById, createManualFamily, updateManualFamily, checkExistingMembersByIts, saveInvitees, getFamiliesWithInviteesForUser, removeInvitee, getGlobalPhaseVisibility } from '../lib/db'
 import Modal from '../components/ui/Modal'
-import { pickContactNumber, isContactPickerSupported } from '../lib/contactPicker'
+import { pickContactNumber, isContactPickerSupported, isValidPhone } from '../lib/contactPicker'
 
 const NAV = [
   { path: '/dashboard', label: 'Dashboard', icon: '⌂' },
@@ -37,6 +37,7 @@ export default function AddInviteePage() {
   const [selectedFamily, setSelectedFamily] = useState(null)
   const [selectedIds, setSelectedIds] = useState(new Set())
   const [memberMobiles, setMemberMobiles] = useState({})
+  const [memberInternational, setMemberInternational] = useState({})
   const [saving, setSaving] = useState(false)
 
   const [showManualForm, setShowManualForm] = useState(false)
@@ -173,12 +174,12 @@ export default function AddInviteePage() {
       return
     }
 
-    // Validate that any entered mobile number is exactly 10 digits
+    // Validate mobile numbers (10 digits for local, 7-15 digits for international)
     for (const m of selectedMembers) {
       if (m.mobile && m.mobile.trim()) {
-        const cleanMobile = m.mobile.trim().replace(/\D/g, '')
-        if (cleanMobile.length !== 10) {
-          showToast('Please enter 10 digit mobile no.', 'error')
+        const isIntl = !!memberInternational[m.id]
+        if (!isValidPhone(m.mobile, isIntl)) {
+          showToast(isIntl ? 'Please enter a valid international mobile no. with country code (e.g. +971...)' : 'Please enter 10 digit mobile no.', 'error')
           return
         }
       }
@@ -244,14 +245,14 @@ export default function AddInviteePage() {
     }
     const hasMobile = manualMembers.some((m) => m.mobile && m.mobile.trim())
     if (!hasMobile) {
-      setManualError('Please enter 10 digit mobile no.')
+      setManualError('Please enter a mobile number for at least one member.')
       return
     }
     for (const m of manualMembers) {
       if (m.mobile && m.mobile.trim()) {
-        const cleanMob = m.mobile.trim().replace(/\D/g, '')
-        if (cleanMob.length !== 10) {
-          setManualError('Please enter 10 digit mobile no.')
+        const isIntl = !!m.is_international
+        if (!isValidPhone(m.mobile, isIntl)) {
+          setManualError(isIntl ? 'Please enter a valid international mobile no. with country code (e.g. +971...)' : 'Please enter 10 digit mobile no.')
           return
         }
       }
@@ -454,6 +455,8 @@ export default function AddInviteePage() {
               onToggle={toggleMember}
               memberMobiles={memberMobiles}
               setMemberMobiles={setMemberMobiles}
+              memberInternational={memberInternational}
+              setMemberInternational={setMemberInternational}
               onSave={handleSaveSelected}
               saving={saving}
               alreadyInvited={new Set((myFamilies.find((f) => f.family_id === selectedFamily.id)?.members || []).map((m) => m.member_id))}
@@ -565,7 +568,7 @@ export default function AddInviteePage() {
   )
 }
 
-function FamilyResult({ family, selectedIds, onToggle, memberMobiles, setMemberMobiles, onSave, saving, alreadyInvited, onEditFamily }) {
+function FamilyResult({ family, selectedIds, onToggle, memberMobiles, setMemberMobiles, memberInternational, setMemberInternational, onSave, saving, alreadyInvited, onEditFamily }) {
   return (
     <div className="mt-5 rounded-xl border border-ivory-line overflow-hidden">
       <div className="bg-emerald-soft px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-end gap-2">
@@ -605,35 +608,80 @@ function FamilyResult({ family, selectedIds, onToggle, memberMobiles, setMemberM
                 }
               />
             </div>
-            {selectedIds.has(m.id) && (
-              <div className="w-full sm:w-auto sm:max-w-xs flex items-center gap-2 mt-2 sm:mt-0">
-                <Input 
-                  placeholder="10-digit mobile number" 
-                  value={memberMobiles[m.id] || ''} 
-                  maxLength={10}
-                  onChange={(e) => {
-                    const val = e.target.value.replace(/\D/g, '').slice(0, 10)
-                    setMemberMobiles(prev => ({ ...prev, [m.id]: val }))
-                  }} 
-                  className="h-10 sm:h-8 text-sm flex-1 min-w-0"
-                  inputMode="numeric"
-                />
-                <button
-                  type="button"
-                  title="Pick contact from phone"
-                  onClick={async () => {
-                    const picked = await pickContactNumber()
-                    if (picked) {
-                      setMemberMobiles(prev => ({ ...prev, [m.id]: picked }))
-                    }
-                  }}
-                  className="h-10 sm:h-8 px-3 sm:px-2 rounded-lg border border-emerald-deep/20 bg-emerald-soft/50 hover:bg-emerald/15 active:scale-95 text-emerald-deep text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0 transition shadow-2xs touch-manipulation"
-                >
-                  <span className="text-base sm:text-sm">📱</span>
-                  <span className="text-xs sm:text-[11px]">Contacts</span>
-                </button>
-              </div>
-            )}
+            {selectedIds.has(m.id) && (() => {
+                const isIntl = !!memberInternational[m.id]
+                return (
+                  <div className="w-full sm:w-auto sm:max-w-sm flex flex-col gap-1 mt-2 sm:mt-0">
+                    <div className="flex items-center gap-2">
+                      <Input 
+                        placeholder={isIntl ? "Include country code e.g. +97150..." : "10-digit mobile number"} 
+                        value={memberMobiles[m.id] || ''} 
+                        maxLength={isIntl ? 16 : 10}
+                        onChange={(e) => {
+                          let val = e.target.value
+                          if (isIntl) {
+                            val = val.replace(/[^0-9+]/g, '').slice(0, 16)
+                          } else {
+                            val = val.replace(/\D/g, '').slice(0, 10)
+                          }
+                          setMemberMobiles(prev => ({ ...prev, [m.id]: val }))
+                        }} 
+                        className="h-10 sm:h-8 text-sm flex-1 min-w-0"
+                        inputMode={isIntl ? "tel" : "numeric"}
+                      />
+                      <button
+                        type="button"
+                        title="Pick contact from phone"
+                        onClick={async () => {
+                          const picked = await pickContactNumber()
+                          if (picked) {
+                            if (picked.startsWith('+') || picked.length > 10) {
+                              setMemberInternational(prev => ({ ...prev, [m.id]: true }))
+                            }
+                            setMemberMobiles(prev => ({ ...prev, [m.id]: picked }))
+                          }
+                        }}
+                        className="h-10 sm:h-8 px-3 sm:px-2 rounded-lg border border-emerald-deep/20 bg-emerald-soft/50 hover:bg-emerald/15 active:scale-95 text-emerald-deep text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0 transition shadow-2xs touch-manipulation"
+                      >
+                        <span className="text-base sm:text-sm">📱</span>
+                        <span className="text-xs sm:text-[11px]">Contacts</span>
+                      </button>
+                    </div>
+
+                    {/* International Number Toggle */}
+                    <div className="flex items-center justify-between px-1">
+                      <label className="inline-flex items-center gap-1.5 cursor-pointer text-[11px] text-ink/65 hover:text-ink select-none">
+                        <input
+                          type="checkbox"
+                          checked={isIntl}
+                          onChange={(e) => {
+                            const checked = e.target.checked
+                            setMemberInternational(prev => ({ ...prev, [m.id]: checked }))
+                            setMemberMobiles(prev => {
+                              const cur = prev[m.id] || ''
+                              if (checked && !cur.startsWith('+')) {
+                                return { ...prev, [m.id]: cur ? `+${cur.replace(/\D/g, '')}` : '+' }
+                              } else if (!checked && cur.startsWith('+')) {
+                                return { ...prev, [m.id]: cur.replace(/\D/g, '').slice(0, 10) }
+                              }
+                              return prev
+                            })
+                          }}
+                          className="rounded border-ivory-line text-emerald-deep focus:ring-emerald-deep/20 h-3.5 w-3.5"
+                        />
+                        <span className="font-medium flex items-center gap-1">
+                          🌐 International Number
+                        </span>
+                      </label>
+                      {isIntl && (
+                        <span className="text-[10px] text-emerald-deep/80 font-medium italic">
+                          e.g. +971..., +1...
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )
+              })()}
             {alreadyInvited.has(m.id) && <Badge tone="Ready">Added</Badge>}
           </li>
         )})}
@@ -685,30 +733,68 @@ function ManualEntryForm({
               <Field label="Full Name" required>
                 <Input value={m.full_name} onChange={(e) => updateManualRow(m.key, 'full_name', e.target.value)} />
               </Field>
-              <Field label="Mobile Number (10 digits)">
-                <div className="flex items-center gap-2">
-                  <Input 
-                    value={m.mobile} 
-                    maxLength={10}
-                    onChange={(e) => updateManualRow(m.key, 'mobile', e.target.value.replace(/\D/g, '').slice(0, 10))} 
-                    inputMode="numeric" 
-                    placeholder="98XXXXXXXX" 
-                    className="flex-1 min-w-0"
-                  />
-                  <button
-                    type="button"
-                    title="Pick contact from phone"
-                    onClick={async () => {
-                      const picked = await pickContactNumber()
-                      if (picked) {
-                        updateManualRow(m.key, 'mobile', picked)
-                      }
-                    }}
-                    className="h-10 px-3 sm:px-2.5 rounded-lg border border-emerald-deep/20 bg-emerald-soft/50 hover:bg-emerald/15 active:scale-95 text-emerald-deep text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0 transition shadow-2xs touch-manipulation"
-                  >
-                    <span className="text-base sm:text-sm">📱</span>
-                    <span className="text-xs sm:text-[11px]">Contacts</span>
-                  </button>
+              <Field label={m.is_international ? "Mobile (with country code)" : "Mobile Number (10 digits)"}>
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2">
+                    <Input 
+                      value={m.mobile} 
+                      maxLength={m.is_international ? 16 : 10}
+                      onChange={(e) => {
+                        let val = e.target.value
+                        if (m.is_international) {
+                          val = val.replace(/[^0-9+]/g, '').slice(0, 16)
+                        } else {
+                          val = val.replace(/\D/g, '').slice(0, 10)
+                        }
+                        updateManualRow(m.key, 'mobile', val)
+                      }} 
+                      inputMode={m.is_international ? "tel" : "numeric"} 
+                      placeholder={m.is_international ? "+971501234567" : "98XXXXXXXX"} 
+                      className="flex-1 min-w-0"
+                    />
+                    <button
+                      type="button"
+                      title="Pick contact from phone"
+                      onClick={async () => {
+                        const picked = await pickContactNumber()
+                        if (picked) {
+                          if (picked.startsWith('+') || picked.length > 10) {
+                            updateManualRow(m.key, 'is_international', true)
+                          }
+                          updateManualRow(m.key, 'mobile', picked)
+                        }
+                      }}
+                      className="h-10 px-3 sm:px-2.5 rounded-lg border border-emerald-deep/20 bg-emerald-soft/50 hover:bg-emerald/15 active:scale-95 text-emerald-deep text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0 transition shadow-2xs touch-manipulation"
+                    >
+                      <span className="text-base sm:text-sm">📱</span>
+                      <span className="text-xs sm:text-[11px]">Contacts</span>
+                    </button>
+                  </div>
+
+                  {/* Toggle */}
+                  <div className="flex items-center justify-between px-0.5">
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer text-[11px] text-ink/65 hover:text-ink select-none">
+                      <input
+                        type="checkbox"
+                        checked={!!m.is_international}
+                        onChange={(e) => {
+                          const checked = e.target.checked
+                          updateManualRow(m.key, 'is_international', checked)
+                          const cur = m.mobile || ''
+                          if (checked && !cur.startsWith('+')) {
+                            updateManualRow(m.key, 'mobile', cur ? `+${cur.replace(/\D/g, '')}` : '+')
+                          } else if (!checked && cur.startsWith('+')) {
+                            updateManualRow(m.key, 'mobile', cur.replace(/\D/g, '').slice(0, 10))
+                          }
+                        }}
+                        className="rounded border-ivory-line text-emerald-deep focus:ring-emerald-deep/20 h-3.5 w-3.5"
+                      />
+                      <span className="font-medium">🌐 International Number</span>
+                    </label>
+                    {m.is_international && (
+                      <span className="text-[10px] text-emerald-deep/80 italic font-medium">e.g. +971..., +1...</span>
+                    )}
+                  </div>
                 </div>
               </Field>
               <Field label="ITS (8 digits)" required>

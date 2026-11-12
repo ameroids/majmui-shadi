@@ -90,8 +90,15 @@ function formatDate(dateStr) {
 }
 
 export function buildWhatsappLink(mobile, message) {
-  const digits = (mobile || '').replace(/\D/g, '')
-  const withCountryCode = digits.length === 10 ? `91${digits}` : digits
+  const trimmed = (mobile || '').trim()
+  const digits = trimmed.replace(/\D/g, '')
+  
+  // If 10 digits without explicit +, treat as India (+91)
+  // Otherwise, if already starts with + or has 7-15 digits, send directly with country code
+  let withCountryCode = digits
+  if (digits.length === 10 && !trimmed.startsWith('+')) {
+    withCountryCode = `91${digits}`
+  }
   
   // If there's no mobile number, this will open the generic "Send to" dialog in WhatsApp
   if (!withCountryCode) {
