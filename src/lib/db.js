@@ -285,10 +285,15 @@ export async function checkExistingMembersByIts(itsList, excludeFamilyId = null)
   return data || []
 }
 
-export async function createManualFamily({ hof_its, surname, members }) {
+export async function createManualFamily({ surname, members, hof_its }) {
+  // Generate a full internal UUID for custom families if not provided
+  const generatedHofIts = hof_its && hof_its.trim() !== '' 
+    ? hof_its.trim() 
+    : `CUSTOM-FAM-${crypto.randomUUID()}`
+
   const { data: family, error: famError } = await supabase
     .from('families')
-    .insert([{ hof_its, surname, is_manual: true }])
+    .insert([{ hof_its: generatedHofIts, surname: surname.trim(), is_manual: true }])
     .select()
     .single()
     
@@ -296,9 +301,11 @@ export async function createManualFamily({ hof_its, surname, members }) {
   
   const memberRows = members.map(m => ({
     family_id: family.id,
-    member_its: m.member_its || crypto.randomUUID(),
-    full_name: m.full_name,
-    mobile: m.mobile || null,
+    member_its: m.member_its && m.member_its.trim() !== '' 
+      ? m.member_its.trim() 
+      : `CUSTOM-MEM-${crypto.randomUUID()}`,
+    full_name: (m.full_name || '').trim(),
+    mobile: m.mobile ? m.mobile.trim() : null,
     relationship: m.relationship || null,
     gender: m.gender || null
   }))
@@ -308,7 +315,11 @@ export async function createManualFamily({ hof_its, surname, members }) {
     .insert(memberRows)
     .select()
     
-  if (memError) throw memError
+  if (memError) {
+    // Compensating rollback: clean up newly created family so we don't leave an orphaned record
+    await supabase.from('families').delete().eq('id', family.id)
+    throw memError
+  }
   
   return {
     ...family,
@@ -316,11 +327,16 @@ export async function createManualFamily({ hof_its, surname, members }) {
   }
 }
 
-export async function updateManualFamily(familyId, { hof_its, surname, members }) {
+export async function updateManualFamily(familyId, { surname, members, hof_its }) {
   // Update family
+  const updateData = { surname: surname.trim() }
+  if (hof_its && hof_its.trim() !== '') {
+    updateData.hof_its = hof_its.trim()
+  }
+
   const { data: family, error: famError } = await supabase
     .from('families')
-    .update({ hof_its, surname })
+    .update(updateData)
     .eq('id', familyId)
     .select()
     .single()
@@ -330,26 +346,32 @@ export async function updateManualFamily(familyId, { hof_its, surname, members }
   // Fetch existing members to figure out what to delete/update
   const { data: existingMembers } = await supabase
     .from('family_members')
-    .select('id')
+    .select('id, member_its')
     .eq('family_id', familyId)
 
-  const existingIds = new Set(existingMembers.map(m => m.id))
+  const existingMap = new Map((existingMembers || []).map(m => [m.id, m]))
+  const untouchedExistingIds = new Set(existingMap.keys())
   
   // Upsert members manually
   for (const m of members) {
+    const existingMember = m.id ? existingMap.get(m.id) : null
+    const memberIts = m.member_its && m.member_its.trim() !== ''
+      ? m.member_its.trim()
+      : (existingMember?.member_its || `CUSTOM-MEM-${crypto.randomUUID()}`)
+
     const memberData = {
       family_id: familyId,
-      member_its: m.member_its || m.id || crypto.randomUUID(),
-      full_name: m.full_name,
-      mobile: m.mobile || null,
+      member_its: memberIts,
+      full_name: (m.full_name || '').trim(),
+      mobile: m.mobile ? m.mobile.trim() : null,
       relationship: m.relationship || null,
       gender: m.gender || null
     }
     
     // If the member came with an ID and it exists, update it
-    if (m.id && existingIds.has(m.id)) {
+    if (m.id && existingMap.has(m.id)) {
       await supabase.from('family_members').update(memberData).eq('id', m.id)
-      existingIds.delete(m.id)
+      untouchedExistingIds.delete(m.id)
     } else {
       // New member added during edit
       await supabase.from('family_members').insert([memberData])
@@ -357,12 +379,12 @@ export async function updateManualFamily(familyId, { hof_its, surname, members }
   }
   
   // Delete members that were removed during edit
-  if (existingIds.size > 0) {
-    await supabase.from('family_members').delete().in('id', Array.from(existingIds))
+  if (untouchedExistingIds.size > 0) {
+    await supabase.from('family_members').delete().in('id', Array.from(untouchedExistingIds))
   }
   
   // Return updated family with its members
-  return searchFamilyByHofIts(hof_its)
+  return getFamilyWithMembersById(familyId)
 }
 
 export async function getAllFamilies() {

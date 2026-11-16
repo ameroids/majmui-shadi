@@ -31,7 +31,6 @@ const emptyManualMember = () => ({
   key: Math.random().toString(36).slice(2),
   full_name: '',
   mobile: '',
-  member_its: '',
   relationship: 'Self',
   gender: 'Male'
 })
@@ -199,35 +198,30 @@ export default function TNCInvitationsPage() {
   // Manual family addition
   const handleManualSave = async () => {
     setManualError('')
-    if (!manualHofIts.trim() || !manualSurname.trim()) {
-      setManualError('HOF ITS and Family/Surname are required.')
+    if (!manualSurname.trim()) {
+      setManualError('Family / Surname is required.')
       return
     }
-    const cleanHofIts = manualHofIts.trim().replace(/\D/g, '')
-    if (cleanHofIts.length !== 8) {
-      setManualError('Please enter 8 digit its no.')
-      return
-    }
-    const missingName = manualMembers.some((m) => !m.full_name.trim())
+    const missingName = manualMembers.some((m) => !m.full_name || !m.full_name.trim())
     if (missingName) {
       setManualError('Every member needs a full name.')
       return
     }
-    const missingIts = manualMembers.some((m) => !(m.member_its || '').trim())
-    if (missingIts) {
-      setManualError('Please enter 8 digit its no.')
-      return
-    }
-    for (const m of manualMembers) {
-      const cleanMemberIts = (m.member_its || '').trim().replace(/\D/g, '')
-      if (cleanMemberIts.length !== 8) {
-        setManualError('Please enter 8 digit its no.')
+
+    // Check for duplicate names inside the manual form
+    const cleanNames = manualMembers.map(m => (m.full_name || '').trim().toLowerCase()).filter(Boolean)
+    const nameSet = new Set()
+    for (const n of cleanNames) {
+      if (nameSet.has(n)) {
+        setManualError(`Member name "${n}" is entered more than once. Please use unique names for each member.`)
         return
       }
+      nameSet.add(n)
     }
+
     const hasMobile = manualMembers.some((m) => m.mobile && m.mobile.trim())
     if (!hasMobile) {
-      setManualError('Please enter 10 digit mobile no.')
+      setManualError('Please enter a mobile number for at least one member.')
       return
     }
     for (const m of manualMembers) {
@@ -240,46 +234,21 @@ export default function TNCInvitationsPage() {
       }
     }
 
-    const memberItsList = manualMembers.map((m) => (m.member_its || '').trim()).filter(Boolean)
-    const seenIts = new Set()
-    for (const its of memberItsList) {
-      if (seenIts.has(its)) {
-        setManualError(`Member ITS "${its}" is entered more than once in this form.`)
-        return
-      }
-      seenIts.add(its)
-    }
-
     setSavingGuest(true)
     try {
-      // Check if any member ITS already exists in the database
-      const existingMembers = await checkExistingMembersByIts(memberItsList)
-      if (existingMembers && existingMembers.length > 0) {
-        const dup = existingMembers[0]
-        const famName = dup.families?.surname ? ` (${dup.families.surname} family)` : ''
-        setManualError(`Member with ITS "${dup.member_its}" already exists in the database${famName}! Please search for the family using the search bar above instead.`)
-        setSavingGuest(false)
-        return
-      }
-
       const newFamily = await createManualFamily({
-        hof_its: manualHofIts.trim(),
         surname: manualSurname.trim(),
         members: manualMembers.map(({ key, ...m }) => m)
       })
       await saveInvitees(user.id, newFamily, newFamily.members)
-      showToast(`Added ${newFamily.members.length} guest(s) for ${newFamily.surname} family.`)
+      showToast(`Added ${newFamily.members.length} custom guest(s) for ${newFamily.surname} family.`)
       await loadData()
       setShowManualForm(false)
       setManualSurname('')
       setManualHofIts('')
       setManualMembers([emptyManualMember()])
     } catch (err) {
-      if (err.message?.includes('families_hof_its_key')) {
-        setManualError(`A family with HOF ITS "${manualHofIts}" already exists! Please search for it using the search bar above instead of creating it manually.`)
-      } else {
-        setManualError(err.message || 'Error creating family')
-      }
+      setManualError(err.message || 'Error creating custom family')
     } finally {
       setSavingGuest(false)
     }
@@ -454,7 +423,9 @@ export default function TNCInvitationsPage() {
                         }`}
                       >
                         <p className="font-semibold text-emerald-deep">{f.surname}</p>
-                        <p className="text-xs text-ink/60 font-mono">HOF ITS: {f.hof_its}</p>
+                        <p className="text-xs text-ink/60 font-mono">
+                          {f.hof_its?.startsWith('CUSTOM-') ? 'Custom Family' : `HOF ITS: ${f.hof_its}`}
+                        </p>
                         <p className="text-xs text-ink/50 mt-1">{f.members?.length || 0} family members</p>
                       </div>
                     ))}
@@ -487,7 +458,9 @@ export default function TNCInvitationsPage() {
                         />
                         <div>
                           <span className="font-medium text-ink">{m.full_name}</span>
-                          <span className="text-xs text-ink/50 block">ITS: {m.member_its || m.id}</span>
+                          <span className="text-xs text-ink/50 block">
+                            {m.member_its?.startsWith('CUSTOM-') ? 'Custom Guest' : `ITS: ${m.member_its || m.id}`}
+                          </span>
                         </div>
                       </label>
 
@@ -540,7 +513,9 @@ export default function TNCInvitationsPage() {
                     <div className="flex justify-between items-center mb-2">
                       <div>
                         <h4 className="font-semibold text-emerald-deep text-base">{fam.surname} Family</h4>
-                        <p className="text-xs text-ink/40 font-mono">HOF ITS: {fam.hof_its}</p>
+                        <p className="text-xs text-ink/40 font-mono">
+                          {fam.hof_its?.startsWith('CUSTOM-') ? 'Custom Family' : `HOF ITS: ${fam.hof_its}`}
+                        </p>
                       </div>
                       <Badge tone="neutral">{fam.members.length} members</Badge>
                     </div>
@@ -601,7 +576,7 @@ export default function TNCInvitationsPage() {
       <Modal
         open={showManualForm}
         onClose={() => setShowManualForm(false)}
-        title="Create Manual Family for TNC"
+        title="Create Custom Family for TNC"
         size="md"
         footer={
           <div className="flex justify-end gap-2 w-full">
@@ -621,15 +596,6 @@ export default function TNCInvitationsPage() {
               value={manualSurname}
               onChange={(e) => setManualSurname(e.target.value)}
               placeholder="e.g. Ezzi, Raipuriawala"
-            />
-          </Field>
-          <Field label="Head of Family (HOF) ITS (8 digits) *">
-            <Input
-              value={manualHofIts}
-              maxLength={8}
-              inputMode="numeric"
-              onChange={(e) => setManualHofIts(e.target.value.replace(/\D/g, '').slice(0, 8))}
-              placeholder="e.g. 50401234"
             />
           </Field>
 
@@ -660,18 +626,6 @@ export default function TNCInvitationsPage() {
                         setManualMembers(copy)
                       }}
                       className="flex-1 text-xs"
-                    />
-                    <Input
-                      placeholder="ITS (8 digits) *"
-                      value={m.member_its}
-                      maxLength={8}
-                      inputMode="numeric"
-                      onChange={(e) => {
-                        const copy = [...manualMembers]
-                        copy[idx].member_its = e.target.value.replace(/\D/g, '').slice(0, 8)
-                        setManualMembers(copy)
-                      }}
-                      className="w-32 text-xs font-mono"
                     />
                   </div>
                   <div className="flex gap-2 items-center">

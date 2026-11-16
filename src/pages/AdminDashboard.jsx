@@ -238,7 +238,9 @@ function FamiliesTable({ families, onRefresh }) {
               {filtered.map((f) => (
                 <tr key={f.id} className="border-b border-ivory-line last:border-0 hover:bg-ivory-soft/30 transition-colors">
                   <td className="py-3 px-2 font-medium text-emerald-deep">{f.surname}</td>
-                  <td className="py-3 px-2 font-mono text-xs text-ink/60">{f.hof_its || '—'}</td>
+                  <td className="py-3 px-2 font-mono text-xs text-ink/60">
+                    {f.hof_its?.startsWith('CUSTOM-') ? 'Custom' : (f.hof_its || '—')}
+                  </td>
                   <td className="py-3 px-2">{f.members?.length || 0}</td>
                   <td className="py-3 px-2">
                     {f.is_manual || f.manual ? <Badge tone="default">Manual entry</Badge> : <Badge tone="Sent">Master data</Badge>}
@@ -412,9 +414,13 @@ function InvitationsTable({ invitations = [], invitees = [] }) {
                     </td>
                     <td className="py-3 px-3">
                       <div className="font-medium text-emerald-deep">{m.surname} Family</div>
-                      <div className="text-[11px] font-mono text-ink/40">HOF: {m.hof_its}</div>
+                      <div className="text-[11px] font-mono text-ink/40">
+                        {m.hof_its?.startsWith('CUSTOM-') ? 'Custom Family' : `HOF: ${m.hof_its}`}
+                      </div>
                     </td>
-                    <td className="py-3 px-3 font-mono text-xs text-ink/70">{m.member_its}</td>
+                    <td className="py-3 px-3 font-mono text-xs text-ink/70">
+                      {m.member_its?.startsWith('CUSTOM-') ? 'Custom' : m.member_its}
+                    </td>
                     <td className="py-3 px-3 font-mono text-xs">{m.mobile || '—'}</td>
                     <td className="py-3 px-3 font-medium text-emerald-deep">
                       {m.users?.display_name || m.users?.username || 'Couple'}

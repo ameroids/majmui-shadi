@@ -384,7 +384,9 @@ export default function TNCIndividualReportsPage() {
       {viewFamilyModal && (
         <Modal open={!!viewFamilyModal} onClose={() => setViewFamilyModal(null)} title={`${viewFamilyModal.surname} Family Details`}>
           <div className="space-y-4">
-            <div className="text-sm text-ink/60 mb-2 font-mono">HOF ITS: {viewFamilyModal.hof_its}</div>
+            <div className="text-sm text-ink/60 mb-2 font-mono">
+              {viewFamilyModal.hof_its?.startsWith('CUSTOM-') ? 'Custom Family' : `HOF ITS: ${viewFamilyModal.hof_its}`}
+            </div>
             <div className="border border-ivory-line rounded-lg overflow-hidden">
               <table className="w-full text-sm">
                 <thead className="bg-ivory-soft border-b border-ivory-line">

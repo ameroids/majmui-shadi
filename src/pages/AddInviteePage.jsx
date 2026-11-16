@@ -23,7 +23,7 @@ const emptyManualMember = () => ({
   key: Math.random().toString(36).slice(2),
   full_name: '',
   mobile: '',
-  member_its: '',
+  is_international: false,
 })
 
 export default function AddInviteePage() {
@@ -206,43 +206,43 @@ export default function AddInviteePage() {
 
   const handleEditFamily = () => {
     setEditingFamilyId(selectedFamily.id)
-    setManualHofIts(selectedFamily.hof_its)
-    setManualSurname(selectedFamily.surname)
-    setManualMembers(selectedFamily.members.map(m => ({
-      ...m,
-      key: m.id || Math.random().toString(36).slice(2)
-    })))
+    setManualHofIts(selectedFamily.hof_its || '')
+    setManualSurname(selectedFamily.surname || '')
+    setManualMembers(selectedFamily.members.map(m => {
+      const mob = m.mobile || ''
+      const isIntl = mob.startsWith('+') || mob.length > 10
+      return {
+        ...m,
+        is_international: isIntl,
+        key: m.id || Math.random().toString(36).slice(2)
+      }
+    }))
     setShowManualForm(true)
   }
 
   const handleManualSave = async () => {
     setManualError('')
-    if (!manualHofIts.trim() || !manualSurname.trim()) {
-      setManualError('HOF ITS and Family/Surname are required.')
+    if (!manualSurname.trim()) {
+      setManualError('Family / Surname is required.')
       return
     }
-    const cleanHofIts = manualHofIts.trim().replace(/\D/g, '')
-    if (cleanHofIts.length !== 8) {
-      setManualError('Please enter 8 digit its no.')
-      return
-    }
-    const missingName = manualMembers.some((m) => !m.full_name.trim())
+    const missingName = manualMembers.some((m) => !m.full_name || !m.full_name.trim())
     if (missingName) {
       setManualError('Every member needs a full name.')
       return
     }
-    const missingIts = manualMembers.some((m) => !(m.member_its || '').trim())
-    if (missingIts) {
-      setManualError('Please enter 8 digit its no.')
-      return
-    }
-    for (const m of manualMembers) {
-      const cleanMemberIts = (m.member_its || '').trim().replace(/\D/g, '')
-      if (cleanMemberIts.length !== 8) {
-        setManualError('Please enter 8 digit its no.')
+
+    // Check for duplicate names inside the manual form
+    const cleanNames = manualMembers.map(m => (m.full_name || '').trim().toLowerCase()).filter(Boolean)
+    const nameSet = new Set()
+    for (const n of cleanNames) {
+      if (nameSet.has(n)) {
+        setManualError(`Member name "${n}" is entered more than once. Please use unique names for each member.`)
         return
       }
+      nameSet.add(n)
     }
+
     const hasMobile = manualMembers.some((m) => m.mobile && m.mobile.trim())
     if (!hasMobile) {
       setManualError('Please enter a mobile number for at least one member.')
@@ -258,33 +258,13 @@ export default function AddInviteePage() {
       }
     }
 
-    const memberItsList = manualMembers.map((m) => (m.member_its || '').trim()).filter(Boolean)
-    const seenIts = new Set()
-    for (const its of memberItsList) {
-      if (seenIts.has(its)) {
-        setManualError(`Member ITS "${its}" is entered more than once in this form.`)
-        return
-      }
-      seenIts.add(its)
-    }
-
     setSaving(true)
     try {
-      // Check if any member ITS already exists in the database
-      const existingMembers = await checkExistingMembersByIts(memberItsList, editingFamilyId)
-      if (existingMembers && existingMembers.length > 0) {
-        const dup = existingMembers[0]
-        const famName = dup.families?.surname ? ` (${dup.families.surname} family)` : ''
-        setManualError(`Member with ITS "${dup.member_its}" already exists in the database${famName}! Please search for the family using the search bar above instead.`)
-        setSaving(false)
-        return
-      }
-
       if (editingFamilyId) {
         const updatedFamily = await updateManualFamily(editingFamilyId, {
-          hof_its: manualHofIts.trim(),
+          hof_its: manualHofIts ? manualHofIts.trim() : undefined,
           surname: manualSurname.trim(),
-          members: manualMembers.map(({ key, ...m }) => m),
+          members: manualMembers.map(({ key, is_international, ...m }) => m),
         })
         // Save all members of the updated family to the invitee list so new additions are included.
         await saveInvitees(user.id, updatedFamily, updatedFamily.members)
@@ -297,12 +277,11 @@ export default function AddInviteePage() {
         await refreshList()
       } else {
         const newFamily = await createManualFamily({
-          hof_its: manualHofIts.trim(),
           surname: manualSurname.trim(),
-          members: manualMembers.map(({ key, ...m }) => m), // eslint-disable-line no-unused-vars
+          members: manualMembers.map(({ key, is_international, ...m }) => m), // eslint-disable-line no-unused-vars
         })
         await saveInvitees(user.id, newFamily, newFamily.members)
-        showToast(`${newFamily.members.length} manually added invitee(s) saved for the ${newFamily.surname} family.`)
+        showToast(`${newFamily.members.length} custom invitee(s) saved for the ${newFamily.surname} family.`)
         await refreshList()
         resetSearch()
         setSearchQuery('')
@@ -311,11 +290,7 @@ export default function AddInviteePage() {
         setManualMembers([emptyManualMember()])
       }
     } catch (err) {
-      if (err.message?.includes('families_hof_its_key')) {
-        setManualError(`A family with HOF ITS "${manualHofIts}" already exists! Please search for it using the search bar above instead of creating it manually.`)
-      } else {
-        setManualError(err.message || 'Error creating manual family')
-      }
+      setManualError(err.message || 'Error saving custom family')
     } finally {
       setSaving(false)
     }
@@ -479,7 +454,7 @@ export default function AddInviteePage() {
               }
               setShowManualForm(true)
             }}>
-              Create Invitee Manually
+              Add Invitee as Custom Guest
             </Button>
           </div>
         )}
@@ -487,8 +462,6 @@ export default function AddInviteePage() {
         {showManualForm && (
           <ManualEntryForm
             isEdit={!!editingFamilyId}
-            manualHofIts={manualHofIts}
-            setManualHofIts={setManualHofIts}
             manualSurname={manualSurname}
             setManualSurname={setManualSurname}
             manualMembers={manualMembers}
@@ -697,24 +670,14 @@ function FamilyResult({ family, selectedIds, onToggle, memberMobiles, setMemberM
 
 function ManualEntryForm({
   isEdit,
-  manualHofIts, setManualHofIts, manualSurname, setManualSurname,
+  manualSurname, setManualSurname,
   manualMembers, addManualRow, removeManualRow, updateManualRow,
   manualError, onCancel, onSave, saving,
 }) {
   return (
     <div className="mt-5 rounded-xl border border-ivory-line p-4 sm:p-5">
-      <h3 className="font-display text-lg font-semibold text-emerald-deep mb-4">{isEdit ? 'Edit Invitee Manually' : 'Create Invitee Manually'}</h3>
-      <div className="grid sm:grid-cols-2 gap-4 mb-5">
-        <Field label="HOF ITS (8 digits)" required>
-          <Input 
-            value={manualHofIts} 
-            maxLength={8}
-            onChange={(e) => setManualHofIts(e.target.value.replace(/\D/g, '').slice(0, 8))} 
-            placeholder="e.g. 30987654" 
-            className="font-mono" 
-            inputMode="numeric"
-          />
-        </Field>
+      <h3 className="font-display text-lg font-semibold text-emerald-deep mb-4">{isEdit ? 'Edit Custom Invitee' : 'Add Custom Invitee'}</h3>
+      <div className="max-w-md mb-5">
         <Field label="Family / Surname" required>
           <Input value={manualSurname} onChange={(e) => setManualSurname(e.target.value)} placeholder="e.g. Saifuddin" />
         </Field>
@@ -729,9 +692,9 @@ function ManualEntryForm({
                 <button onClick={() => removeManualRow(m.key)} className="text-xs text-wine font-medium tap-target">Remove</button>
               )}
             </div>
-            <div className="grid sm:grid-cols-3 gap-3">
+            <div className="grid sm:grid-cols-2 gap-4">
               <Field label="Full Name" required>
-                <Input value={m.full_name} onChange={(e) => updateManualRow(m.key, 'full_name', e.target.value)} />
+                <Input value={m.full_name} onChange={(e) => updateManualRow(m.key, 'full_name', e.target.value)} placeholder="e.g. Murtaza Saifuddin" />
               </Field>
               <Field label={m.is_international ? "Mobile (with country code)" : "Mobile Number (10 digits)"}>
                 <div className="space-y-1.5">
@@ -796,15 +759,6 @@ function ManualEntryForm({
                     )}
                   </div>
                 </div>
-              </Field>
-              <Field label="ITS (8 digits)" required>
-                <Input 
-                  value={m.member_its || ''} 
-                  maxLength={8}
-                  onChange={(e) => updateManualRow(m.key, 'member_its', e.target.value.replace(/\D/g, '').slice(0, 8))} 
-                  inputMode="numeric" 
-                  placeholder="e.g. 30987654" 
-                />
               </Field>
             </div>
           </div>
