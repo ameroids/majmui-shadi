@@ -11,6 +11,7 @@ import { useToast } from '../context/ToastContext'
 import { searchFamiliesByName, getFamilyWithMembersById, createManualFamily, updateManualFamily, checkExistingMembersByIts, saveInvitees, getFamiliesWithInviteesForUser, removeInvitee, getGlobalPhaseVisibility } from '../lib/db'
 import Modal from '../components/ui/Modal'
 import { pickContactNumber, isContactPickerSupported, isValidPhone } from '../lib/contactPicker'
+import DeadlineBanner from '../components/DeadlineBanner'
 
 const NAV = [
   { path: '/dashboard', label: 'Dashboard', icon: '⌂' },
@@ -311,6 +312,8 @@ export default function AddInviteePage() {
 
   return (
     <DashboardLayout navItems={filteredNav} activePath="/dashboard/add-invitee" roleLabel={user.role}>
+      <DeadlineBanner targetDate="2026-11-28T23:59:59+05:30" />
+
       <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
         <div className="flex-1">
           <h1 className="font-display text-3xl font-semibold text-emerald-deep">Add Invitee</h1>

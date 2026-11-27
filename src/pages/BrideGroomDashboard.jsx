@@ -10,6 +10,7 @@ import ArchMotif from '../components/ArchMotif'
 import { useAuth } from '../context/AuthContext'
 import { getUserStats, getInvitationsByUser, getEvents, getGlobalPhaseVisibility } from '../lib/db'
 import { isVevaanEvent, hasVevaanEvent } from '../lib/vevaan'
+import DeadlineBanner from '../components/DeadlineBanner'
 
 const NAV = [
   { path: '/dashboard', label: 'Dashboard', icon: '⌂' },
@@ -81,6 +82,7 @@ export default function BrideGroomDashboard() {
         <PageLoader label="Loading your dashboard…" />
       ) : (
         <>
+          <DeadlineBanner targetDate="2026-11-28T23:59:59+05:30" />
           <div className="space-y-10">
             
             {/* Phase 1: Planning */}
