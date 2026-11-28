@@ -5,6 +5,7 @@ import Button from '../components/ui/Button'
 import { Spinner } from '../components/ui/Spinner'
 import { getBridesAndGrooms, updateUserPermissions } from '../lib/db'
 import { useToast } from '../context/ToastContext'
+import { getUserBaseSeatLimit, getUserTotalSeatLimit } from '../lib/quotaLimits'
 
 const TNC_NAV = [
   { path: '/tnc', label: 'Reports & Search', icon: '⌕' },
