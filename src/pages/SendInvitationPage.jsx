@@ -591,18 +591,18 @@ function InvitationWizard({ open, onClose, families, events, invitations, userId
               <p className="text-sm font-semibold text-rose-600">Select one representative to receive the WhatsApp message.</p>
             ) : <div/>}
             <div className={`text-sm font-semibold px-3 py-1.5 rounded-md ${
-              selectedMemberEvents.size + (stats?.totalSeatsConsumed || 0) > (280 + ((stats?.extra_thaals || 0) * 8)) 
+              selectedMemberEvents.size + (stats?.totalSeatsConsumed || 0) > (getUserTotalSeatLimit(user, stats?.extra_thaals)) 
               ? 'text-rose-700 bg-rose-100' 
               : 'text-emerald-deep bg-emerald-soft'
             }`}>
-              {selectedMemberEvents.size + (stats?.totalSeatsConsumed || 0)} / {280 + ((stats?.extra_thaals || 0) * 8)}
+              {selectedMemberEvents.size + (stats?.totalSeatsConsumed || 0)} / {getUserTotalSeatLimit(user, stats?.extra_thaals)}
             </div>
           </div>
-          {selectedMemberEvents.size + (stats?.totalSeatsConsumed || 0) > (280 + ((stats?.extra_thaals || 0) * 8)) && (
+          {selectedMemberEvents.size + (stats?.totalSeatsConsumed || 0) > (getUserTotalSeatLimit(user, stats?.extra_thaals)) && (
             <div className="mt-4 bg-rose-50 border border-rose-200 text-rose-700 p-3 rounded-lg text-sm flex items-start gap-2">
               <span className="text-rose-500 font-bold">⚠</span>
               <div>
-                <strong>Quota Exceeded:</strong> You have exceeded the {280 + ((stats?.extra_thaals || 0) * 8)} person limit. Adding extra invitees will charge ₹1,800 per thaal.
+                <strong>Quota Exceeded:</strong> You have exceeded the {getUserTotalSeatLimit(user, stats?.extra_thaals)} person limit. Adding extra invitees will charge ₹1,800 per thaal.
               </div>
             </div>
           )}

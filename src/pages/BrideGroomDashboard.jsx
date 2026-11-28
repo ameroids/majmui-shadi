@@ -11,6 +11,7 @@ import { useAuth } from '../context/AuthContext'
 import { getUserStats, getInvitationsByUser, getEvents, getGlobalPhaseVisibility } from '../lib/db'
 import { isVevaanEvent, hasVevaanEvent } from '../lib/vevaan'
 import DeadlineBanner from '../components/DeadlineBanner'
+import { getUserTotalSeatLimit } from '../lib/quotaLimits'
 
 const NAV = [
   { path: '/dashboard', label: 'Dashboard', icon: '⌂' },
@@ -124,7 +125,7 @@ export default function BrideGroomDashboard() {
                   value={
                     <>
                       {stats.totalSeatsConsumed || 0} 
-                      <span className="text-xl sm:text-2xl opacity-60"> / {280 + ((stats.extra_thaals || 0) * 8)}</span>
+                      <span className="text-xl sm:text-2xl opacity-60"> / {getUserTotalSeatLimit(user, stats.extra_thaals)}</span>
                     </>
                   } 
                   accent 
@@ -142,10 +143,10 @@ export default function BrideGroomDashboard() {
                     />
                   )
                 })()}
-                {(stats.totalSeatsConsumed || 0) > (280 + ((stats.extra_thaals || 0) * 8)) && (
+                {(stats.totalSeatsConsumed || 0) > (getUserTotalSeatLimit(user, stats.extra_thaals)) && (
                   <StatCard 
                     label="Extra Seats Consumed" 
-                    value={(stats.totalSeatsConsumed || 0) - (280 + ((stats.extra_thaals || 0) * 8))} 
+                    value={(stats.totalSeatsConsumed || 0) - (getUserTotalSeatLimit(user, stats.extra_thaals))} 
                     warning 
                   />
                 )}

@@ -84,8 +84,9 @@ export default function TNCExtraThaalsPage() {
                 {bridesGrooms.map(u => {
                   const extra = u.extra_thaals || 0
                   const currentCount = u.current_invitees_count || 0
-                  const allowedLimit = 280 + (extra * 8)
-                  const isOverLimit = currentCount > 280
+                  const baseLimit = getUserBaseSeatLimit(u)
+                  const allowedLimit = getUserTotalSeatLimit(u, extra)
+                  const isOverLimit = currentCount > baseLimit
 
                   return (
                     <tr key={u.id} className="border-b border-ivory-line last:border-0 hover:bg-ivory-soft/30 transition">
