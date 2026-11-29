@@ -15,6 +15,7 @@ import {
 } from '../lib/db'
 import { generateMessage, buildWhatsappLink, generateRsvpMessage } from '../lib/messageTemplate'
 import { isVevaanEvent, hasVevaanEvent } from '../lib/vevaan'
+import { getUserTotalSeatLimit } from '../lib/quotaLimits'
 
 const NAV = [
   { path: '/dashboard', label: 'Dashboard', icon: '⌂' },
