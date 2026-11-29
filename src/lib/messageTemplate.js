@@ -3,20 +3,16 @@
 
 export const DEFAULT_TEMPLATE = `Dear {{recipient_name}},
 
-You are warmly invited to the wedding events of {{groom_first_name}} and {{bride_first_name}}:
+You are warmly invited to celebrate the wedding of {{groom_first_name}} & {{bride_first_name}}!
 
-{{events_with_members}}
-
-We look forward to celebrating these special occasions with you.
-
-Please confirm your attendance by clicking the link below:
+Please click the link below to view your personalized digital invitation, event schedule, and confirm your family's attendance:
 {{confirmation_link}}
 
 With warm regards,
 {{sender_family}}
 Majmui Shaadi`
 
-const TEMPLATE_KEY = 'majmui_shaadi_template_v8'
+const TEMPLATE_KEY = 'majmui_shaadi_template_v9'
 
 export function getTemplate() {
   return localStorage.getItem(TEMPLATE_KEY) || DEFAULT_TEMPLATE
