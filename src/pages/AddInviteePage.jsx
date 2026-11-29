@@ -93,14 +93,7 @@ export default function AddInviteePage() {
       eOrQuery?.preventDefault()
     }
 
-    if (user.can_add_invitees === false) {
-      setLockedModal({
-        open: true,
-        title: 'Action Locked',
-        message: 'You cannot add new invitees. Kindly contact your TNC admin for assistance.'
-      })
-      return
-    }
+    if (checkLocked()) return
 
     if (!q.trim()) return
     setSearching(true)
@@ -114,6 +107,18 @@ export default function AddInviteePage() {
     setEditingFamilyId(null)
     
     setSelectedFamily(null)
+  }
+
+  const checkLocked = () => {
+    if (user.can_add_invitees === false) {
+      setLockedModal({
+        open: true,
+        title: 'Action Locked',
+        message: 'You cannot add new invitees. Kindly contact your TNC admin for assistance.'
+      })
+      return true
+    }
+    return false
   }
 
   const handleSelectFamily = (fam) => {
@@ -164,6 +169,8 @@ export default function AddInviteePage() {
   }
 
   const handleSaveSelected = async () => {
+    if (checkLocked()) return
+
     const selectedMembers = selectedFamily.members
       .filter((m) => selectedIds.has(m.id))
       .map(m => ({ ...m, mobile: memberMobiles[m.id] || '' }))
@@ -206,6 +213,8 @@ export default function AddInviteePage() {
     setManualMembers((rows) => rows.map((r) => (r.key === key ? { ...r, [field]: value } : r)))
 
   const handleEditFamily = () => {
+    if (checkLocked()) return
+
     setEditingFamilyId(selectedFamily.id)
     setManualHofIts(selectedFamily.hof_its || '')
     setManualSurname(selectedFamily.surname || '')
@@ -222,6 +231,8 @@ export default function AddInviteePage() {
   }
 
   const handleManualSave = async () => {
+    if (checkLocked()) return
+
     setManualError('')
     if (!manualSurname.trim()) {
       setManualError('Family / Surname is required.')
@@ -323,7 +334,10 @@ export default function AddInviteePage() {
           </p>
         </div>
         <div className="flex gap-3">
-          <Button onClick={() => setShowManualForm(true)}>+ Add Custom Invitee</Button>
+          <Button onClick={() => {
+            if (checkLocked()) return
+            setShowManualForm(true)
+          }}>+ Add Custom Invitee</Button>
           {extraThaals > 0 && (
             <div className="bg-gold-light/20 px-4 py-3 rounded-lg border border-gold/40 text-center min-w-[100px]">
               <div className="text-[10px] font-bold uppercase tracking-wider text-gold-deep mb-1">Extra Thaals</div>
@@ -404,14 +418,7 @@ export default function AddInviteePage() {
             <div className="pt-3 mt-3 border-t border-ivory-line/60 flex flex-col sm:flex-row items-center justify-between bg-ivory-soft/30 p-4 rounded-lg">
               <span className="text-sm text-ink/70 mb-2 sm:mb-0">Can't find the person you're looking for?</span>
               <Button size="sm" onClick={() => {
-                if (user.can_add_invitees === false) {
-                  setLockedModal({
-                    open: true,
-                    title: 'Action Locked',
-                    message: 'You cannot add new invitees. Kindly contact your TNC admin for assistance.'
-                  })
-                  return
-                }
+                if (checkLocked()) return
                 setShowManualForm(true)
               }}>
                 Add Custom Invitee
@@ -447,14 +454,7 @@ export default function AddInviteePage() {
           <div className="mt-5 rounded-xl border border-dashed border-ivory-line bg-ivory-soft p-5 text-center">
             <p className="text-sm font-medium text-ink/70">No family found for "{searchQuery}".</p>
             <Button variant="outline" size="sm" className="mt-3" onClick={() => {
-              if (user.can_add_invitees === false) {
-                setLockedModal({
-                  open: true,
-                  title: 'Action Locked',
-                  message: 'You cannot add new invitees. Kindly contact your TNC admin for assistance.'
-                })
-                return
-              }
+              if (checkLocked()) return
               setShowManualForm(true)
             }}>
               Add Invitee as Custom Guest
