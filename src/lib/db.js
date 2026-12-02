@@ -1110,54 +1110,103 @@ export async function getUserStats(userId, preloadedInvitations = null) {
   }
 }
 
+export function summarizeSentConfirmationMembers(invitations = []) {
+  const sentStatuses = ['Sent', 'WhatsApp Opened', 'RSVP Sent', 'RSVPed']
+  const byPerson = new Map()
+
+  invitations.forEach((inv) => {
+    if (!sentStatuses.includes(inv.status)) return
+
+    ;(inv.member_events || []).forEach((me) => {
+      const invitee = me.invitees
+      if (!invitee?.id) return
+      const personKey = invitee.member_id || invitee.id
+
+      if (!byPerson.has(personKey)) {
+        byPerson.set(personKey, {
+          key: personKey,
+          inviteeId: invitee.id,
+          memberId: invitee.member_id || null,
+          fullName: invitee.full_name || 'Guest',
+          mobile: invitee.mobile || '',
+          surname: inv.surname || '',
+          invitedByList: [],
+          recipientName: inv.recipient_name || '',
+          recipientMobile: inv.recipient_mobile || '',
+          createdAt: inv.sent_at || inv.created_at,
+          eventsMap: new Map(),
+          confirmedCount: 0,
+          declinedCount: 0,
+          pendingCount: 0,
+        })
+      }
+
+      const row = byPerson.get(personKey)
+      if (!row.mobile && invitee.mobile) row.mobile = invitee.mobile
+      if (inv.invited_by && !row.invitedByList.includes(inv.invited_by)) {
+        row.invitedByList.push(inv.invited_by)
+      }
+
+      const evName = me.events?.event_name || 'Event'
+      const evKey = me.events?.id || evName
+      const st = me.rsvp_status || 'Pending'
+      const prevSt = row.eventsMap.get(evKey)?.status
+      if (!prevSt || prevSt === 'Pending' || prevSt === 'Sent') {
+        row.eventsMap.set(evKey, { name: evName, status: st })
+      }
+
+      if (st === 'Attending' || st === 'Confirmed') row.confirmedCount++
+      else if (st === 'Not Attending' || st === 'Declined') row.declinedCount++
+      else row.pendingCount++
+    })
+  })
+
+  const members = []
+  byPerson.forEach((row) => {
+    let status = 'Pending'
+    if (row.confirmedCount > 0) status = 'Confirmed'
+    else if (row.pendingCount > 0) status = 'Pending'
+    else if (row.declinedCount > 0) status = 'Declined'
+
+    members.push({
+      key: row.key,
+      inviteeId: row.inviteeId,
+      memberId: row.memberId,
+      fullName: row.fullName,
+      mobile: row.mobile,
+      surname: row.surname,
+      invitedBy: row.invitedByList.join(', '),
+      recipientName: row.recipientName,
+      recipientMobile: row.recipientMobile,
+      createdAt: row.createdAt,
+      events: Array.from(row.eventsMap.values()),
+      confirmedCount: row.confirmedCount,
+      declinedCount: row.declinedCount,
+      pendingCount: row.pendingCount,
+      status,
+    })
+  })
+
+  return members
+}
+
 export async function getAdminStats(preloadedInvitations = null, preloadedInvitees = null) {
   const { count: bridesCount } = await supabase.from('users').select('*', { count: 'exact', head: true }).eq('role', 'bride')
   const { count: groomsCount } = await supabase.from('users').select('*', { count: 'exact', head: true }).eq('role', 'groom')
   const { count: familiesCount } = await supabase.from('families').select('*', { count: 'exact', head: true })
   
-  // Get all invitees to calculate RSVP stats and family counts
+  // Get all invitees to calculate family counts
   const { count: exactInviteesCount } = await supabase.from('invitees').select('*', { count: 'exact', head: true })
   const allInvitees = preloadedInvitees || await getAllInvitees()
   const inviteesCount = exactInviteesCount !== null && exactInviteesCount !== undefined ? exactInviteesCount : (allInvitees ? allInvitees.length : 0)
   const familyIds = new Set((allInvitees || []).map((i) => i.family_id))
   
   const invitations = preloadedInvitations || await getAllInvitations()
+  const membersSummary = summarizeSentConfirmationMembers(invitations)
 
-  // Extract RSVPs from preloaded/resolved invitations or chunked query
-  const sentStatuses = ['Sent', 'WhatsApp Opened', 'RSVP Sent', 'RSVPed']
-  const validInvIds = invitations.filter(i => sentStatuses.includes(i.status)).map(i => i.id)
-
-  let allRsvps = []
-  if (validInvIds.length > 0) {
-    allRsvps = await fetchInChunks(validInvIds, 40, async (chunk) => {
-      const { data } = await supabase
-        .from('invitation_member_events')
-        .select('invitee_id, rsvp_status, invitees(member_id)')
-        .in('invitation_id', chunk)
-      return data || []
-    })
-  }
-
-  const personRsvps = new Map()
-  if (allRsvps) {
-    allRsvps.forEach(r => {
-      const personKey = r.invitees?.member_id || r.invitee_id
-      if (!personRsvps.has(personKey)) {
-        personRsvps.set(personKey, { attending: 0, pending: 0, notAttending: 0 })
-      }
-      const s = personRsvps.get(personKey)
-      if (r.rsvp_status === 'Attending' || r.rsvp_status === 'Confirmed') s.attending++
-      else if (r.rsvp_status === 'Not Attending' || r.rsvp_status === 'Declined') s.notAttending++
-      else s.pending++
-    })
-  }
-
-  let attending = 0, notAttending = 0, pendingRsvps = 0
-  personRsvps.forEach(s => {
-    if (s.attending > 0) attending++
-    else if (s.pending > 0) pendingRsvps++
-    else if (s.notAttending > 0) notAttending++
-  })
+  const attending = membersSummary.filter((m) => m.status === 'Confirmed').length
+  const notAttending = membersSummary.filter((m) => m.status === 'Declined').length
+  const pendingRsvps = membersSummary.filter((m) => m.status === 'Pending').length
   
   return {
     totalBrides: bridesCount || 0,

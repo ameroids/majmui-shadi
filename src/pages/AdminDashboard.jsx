@@ -8,7 +8,7 @@ import { Field, Input } from '../components/ui/Field'
 import { Spinner } from '../components/ui/Spinner'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
-import { getAdminStats, getAllInvitations, getAllInvitees, getAllFamilies, getAllUsersSafe, getEvents, resetUserData, resetUserPhaseData, deleteFamily, deleteAllFamilies, updateUserPermissions, getGlobalPhaseVisibility, setGlobalPhaseVisibility } from '../lib/db'
+import { getAdminStats, getAllInvitations, getAllInvitees, getAllFamilies, getAllUsersSafe, getEvents, resetUserData, resetUserPhaseData, deleteFamily, deleteAllFamilies, updateUserPermissions, getGlobalPhaseVisibility, setGlobalPhaseVisibility, summarizeSentConfirmationMembers } from '../lib/db'
 import { getTemplate, setTemplate, DEFAULT_TEMPLATE } from '../lib/messageTemplate'
 import Modal from '../components/ui/Modal'
 
@@ -295,59 +295,6 @@ function FamiliesTable({ families, onRefresh }) {
   )
 }
 
-function buildConfirmationMembers(invitations = []) {
-  const sentStatuses = ['Sent', 'WhatsApp Opened', 'RSVP Sent', 'RSVPed']
-  const rows = []
-
-  invitations.forEach((inv) => {
-    if (!sentStatuses.includes(inv.status)) return
-    const byInvitee = new Map()
-
-    ;(inv.member_events || []).forEach((me) => {
-      const invitee = me.invitees
-      if (!invitee?.id) return
-      if (!byInvitee.has(invitee.id)) {
-        byInvitee.set(invitee.id, {
-          key: `${inv.id}_${invitee.id}`,
-          inviteeId: invitee.id,
-          fullName: invitee.full_name || 'Guest',
-          mobile: invitee.mobile || '',
-          surname: inv.surname || '',
-          invitedBy: inv.invited_by || '',
-          recipientName: inv.recipient_name || '',
-          recipientMobile: inv.recipient_mobile || '',
-          createdAt: inv.sent_at || inv.created_at,
-          events: [],
-          confirmedCount: 0,
-          declinedCount: 0,
-          pendingCount: 0,
-        })
-      }
-
-      const row = byInvitee.get(invitee.id)
-      const st = me.rsvp_status || 'Pending'
-      row.events.push({
-        name: me.events?.event_name || 'Event',
-        status: st,
-      })
-
-      if (['Confirmed', 'Attending', 'Not Attending'].includes(st)) row.confirmedCount++
-      else if (st === 'Declined') row.declinedCount++
-      else row.pendingCount++
-    })
-
-    byInvitee.forEach((row) => {
-      if (row.pendingCount > 0) row.status = 'Pending'
-      else if (row.confirmedCount > 0) row.status = 'Confirmed'
-      else if (row.declinedCount > 0) row.status = 'Declined'
-      else row.status = 'Pending'
-      rows.push(row)
-    })
-  })
-
-  return rows
-}
-
 function InvitationsTable({ invitations = [], invitees = [] }) {
   const [q, setQ] = useState('')
   const [filterType, setFilterType] = useState('all') // 'all' | 'added' | 'sent' | 'confirmation' | 'rsvp'
@@ -356,8 +303,8 @@ function InvitationsTable({ invitations = [], invitees = [] }) {
   const query = q.trim().toLowerCase()
   const sentStatuses = ['Sent', 'WhatsApp Opened', 'RSVP Sent', 'RSVPed']
 
-  // Precompute member-wise confirmation records across sent invitations
-  const confirmationMembers = buildConfirmationMembers(invitations)
+  // Precompute deduplicated member-wise confirmation records (matches Overview RSVP Status)
+  const confirmationMembers = summarizeSentConfirmationMembers(invitations)
 
   const confCounts = confirmationMembers.reduce(
     (acc, m) => {
@@ -632,6 +579,9 @@ function InvitationsTable({ invitations = [], invitees = [] }) {
                     </td>
                     <td className="py-3 px-3">
                       <Badge tone={m.status}>{m.status}</Badge>
+                      {m.status === 'Confirmed' && m.pendingCount > 0 && (
+                        <div className="text-[10px] text-amber-800 mt-1">{m.pendingCount} event pending</div>
+                      )}
                     </td>
                     <td className="py-3 px-3 text-xs text-ink/50">
                       {m.createdAt ? new Date(m.createdAt).toLocaleDateString('en-IN') : '—'}
