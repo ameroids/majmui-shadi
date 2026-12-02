@@ -468,6 +468,15 @@ export async function saveInvitees(userId, family, selectedMembers) {
     return getInviteesByUser(userId)
   }
 
+  // Preserve existing invitation_status so editing mobile numbers never resets Ready/Sent statuses
+  const { data: existingInvitees } = await supabase
+    .from('invitees')
+    .select('member_id, invitation_status')
+    .eq('bride_groom_user_id', userId)
+    .eq('family_id', family.id)
+
+  const existingStatusMap = new Map((existingInvitees || []).map((inv) => [inv.member_id, inv.invitation_status]))
+
   const inviteeRows = selectedMembers.map(member => ({
     bride_groom_user_id: userId,
     family_id: family.id,
@@ -481,7 +490,7 @@ export async function saveInvitees(userId, family, selectedMembers) {
     gender: member.gender || 'Unknown',
     age: member.age !== undefined ? member.age : null,
     selected: true,
-    invitation_status: 'Not Invited'
+    invitation_status: existingStatusMap.get(member.id) || 'Not Invited'
   }))
   
   const { error } = await supabase

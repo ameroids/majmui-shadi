@@ -109,8 +109,10 @@ export default function AddInviteePage() {
     setSelectedFamily(null)
   }
 
+  const isLocked = user.can_add_invitees === false
+
   const checkLocked = () => {
-    if (user.can_add_invitees === false) {
+    if (isLocked) {
       setLockedModal({
         open: true,
         title: 'Action Locked',
@@ -120,6 +122,9 @@ export default function AddInviteePage() {
     }
     return false
   }
+
+  const getExistingMemberIdsForFamily = (familyId) =>
+    new Set((myFamilies.find((f) => f.family_id === familyId)?.members || []).map((m) => m.member_id))
 
   const handleSelectFamily = (fam) => {
     setSelectedFamily(fam)
@@ -132,11 +137,15 @@ export default function AddInviteePage() {
     setSelectedIds(preselected)
 
     const mobiles = {}
+    const intl = {}
     fam.members.forEach(m => {
       const alreadyInvited = already?.members?.find(am => am.member_id === m.id)
-      mobiles[m.id] = alreadyInvited?.mobile || ''
+      const mob = alreadyInvited?.mobile || ''
+      mobiles[m.id] = mob
+      intl[m.id] = mob.startsWith('+') || mob.length > 10
     })
     setMemberMobiles(mobiles)
+    setMemberInternational(intl)
   }
 
   const handleEditMyFamily = async (familyId) => {
@@ -161,6 +170,11 @@ export default function AddInviteePage() {
     if (mem && mem.age !== null && mem.age !== undefined && Number(mem.age) <= 5) {
       return
     }
+    const existingMemberIds = selectedFamily ? getExistingMemberIdsForFamily(selectedFamily.id) : new Set()
+    const isAddingNew = !selectedIds.has(memberId) && !existingMemberIds.has(memberId)
+    if (isAddingNew && checkLocked()) {
+      return
+    }
     setSelectedIds((prev) => {
       const next = new Set(prev)
       next.has(memberId) ? next.delete(memberId) : next.add(memberId)
@@ -169,13 +183,13 @@ export default function AddInviteePage() {
   }
 
   const handleSaveSelected = async () => {
-    if (checkLocked()) return
-
+    const existingMemberIds = getExistingMemberIdsForFamily(selectedFamily.id)
     const selectedMembers = selectedFamily.members
       .filter((m) => selectedIds.has(m.id))
       .map(m => ({ ...m, mobile: memberMobiles[m.id] || '' }))
 
-
+    const hasNewParticipants = selectedMembers.some((m) => !existingMemberIds.has(m.id))
+    if (hasNewParticipants && checkLocked()) return
 
     if (selectedMembers.length > 0 && !selectedMembers.some(m => m.mobile.trim())) {
       showToast('Please enter a mobile number for at least one selected member.', 'error')
@@ -196,7 +210,11 @@ export default function AddInviteePage() {
     setSaving(true)
     try {
       await saveInvitees(user.id, selectedFamily, selectedMembers)
-      showToast(`${selectedMembers.length} member(s) added from the ${selectedFamily.surname} family.`)
+      showToast(
+        hasNewParticipants
+          ? `${selectedMembers.length} member(s) saved from the ${selectedFamily.surname} family.`
+          : `Updated details for the ${selectedFamily.surname} family.`
+      )
       await refreshList()
       resetSearch()
       setSearchQuery('')
@@ -213,8 +231,6 @@ export default function AddInviteePage() {
     setManualMembers((rows) => rows.map((r) => (r.key === key ? { ...r, [field]: value } : r)))
 
   const handleEditFamily = () => {
-    if (checkLocked()) return
-
     setEditingFamilyId(selectedFamily.id)
     setManualHofIts(selectedFamily.hof_its || '')
     setManualSurname(selectedFamily.surname || '')
@@ -231,7 +247,12 @@ export default function AddInviteePage() {
   }
 
   const handleManualSave = async () => {
-    if (checkLocked()) return
+    if (!editingFamilyId && checkLocked()) return
+
+    if (editingFamilyId && isLocked) {
+      const hasAddedRow = manualMembers.some((m) => !m.id)
+      if (hasAddedRow && checkLocked()) return
+    }
 
     setManualError('')
     if (!manualSurname.trim()) {
@@ -273,13 +294,17 @@ export default function AddInviteePage() {
     setSaving(true)
     try {
       if (editingFamilyId) {
+        const prevInvitedIds = getExistingMemberIdsForFamily(editingFamilyId)
         const updatedFamily = await updateManualFamily(editingFamilyId, {
           hof_its: manualHofIts ? manualHofIts.trim() : undefined,
           surname: manualSurname.trim(),
           members: manualMembers.map(({ key, is_international, ...m }) => m),
         })
-        // Save all members of the updated family to the invitee list so new additions are included.
-        await saveInvitees(user.id, updatedFamily, updatedFamily.members)
+        // When locked, only keep previously invited members updated; when unlocked, include newly added members too.
+        const membersToSave = isLocked
+          ? updatedFamily.members.filter((m) => prevInvitedIds.has(m.id))
+          : updatedFamily.members
+        await saveInvitees(user.id, updatedFamily, membersToSave)
         
         setFamilies([updatedFamily])
         setSelectedFamily(updatedFamily)
@@ -465,6 +490,7 @@ export default function AddInviteePage() {
         {showManualForm && (
           <ManualEntryForm
             isEdit={!!editingFamilyId}
+            hideAddMember={isLocked && !!editingFamilyId}
             manualSurname={manualSurname}
             setManualSurname={setManualSurname}
             manualMembers={manualMembers}
@@ -673,6 +699,7 @@ function FamilyResult({ family, selectedIds, onToggle, memberMobiles, setMemberM
 
 function ManualEntryForm({
   isEdit,
+  hideAddMember = false,
   manualSurname, setManualSurname,
   manualMembers, addManualRow, removeManualRow, updateManualRow,
   manualError, onCancel, onSave, saving,
@@ -771,7 +798,9 @@ function ManualEntryForm({
       {manualError && <p className="text-sm text-wine font-medium mt-4">{manualError}</p>}
 
       <div className="flex flex-wrap items-center justify-between gap-3 mt-5">
-        <Button variant="ghost" size="sm" onClick={addManualRow}>+ Add another member</Button>
+        {!hideAddMember ? (
+          <Button variant="ghost" size="sm" onClick={addManualRow}>+ Add another member</Button>
+        ) : <span />}
         <div className="flex gap-3">
           <Button variant="ghost" onClick={onCancel}>Cancel</Button>
           <Button onClick={onSave} loading={saving}>{isEdit ? 'Update Invitees' : 'Save Invitees'}</Button>
