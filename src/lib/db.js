@@ -1,6 +1,21 @@
 import { supabase } from './supabaseClient'
 import { JODA_MAPPING } from './jodaMapping'
 
+// Split large .in(...) UUID filters into bounded chunks so PostgREST URLs never trigger 400 Bad Request.
+async function fetchInChunks(ids, chunkSize, queryFn) {
+  if (!ids || ids.length === 0) return []
+  const uniqueIds = Array.from(new Set(ids))
+  const results = []
+  for (let i = 0; i < uniqueIds.length; i += chunkSize) {
+    const chunk = uniqueIds.slice(i, i + chunkSize)
+    const rows = await queryFn(chunk)
+    if (rows && rows.length > 0) {
+      results.push(...rows)
+    }
+  }
+  return results
+}
+
 // --------------------------- Auth -----------------------------------------
 
 export async function authenticate(username, password, expectedRoles) {
@@ -520,23 +535,25 @@ export async function getOtherInvitationsForMembers(members, currentUserId) {
   if (memberIds.length === 0) return []
 
   try {
-    const { data, error } = await supabase
-      .from('invitation_member_events')
-      .select(`
-        event_id,
-        invitee_id,
-        events ( id, event_name ),
-        invitees!inner ( id, member_id, member_its, full_name ),
-        invitations!inner ( id, bride_groom_user_id, status )
-      `)
-      .in('invitees.member_id', memberIds)
-      .neq('invitations.bride_groom_user_id', currentUserId)
+    return await fetchInChunks(memberIds, 40, async (chunk) => {
+      const { data, error } = await supabase
+        .from('invitation_member_events')
+        .select(`
+          event_id,
+          invitee_id,
+          events ( id, event_name ),
+          invitees!inner ( id, member_id, member_its, full_name ),
+          invitations!inner ( id, bride_groom_user_id, status )
+        `)
+        .in('invitees.member_id', chunk)
+        .neq('invitations.bride_groom_user_id', currentUserId)
 
-    if (error) {
-      console.error('getOtherInvitationsForMembers error:', error)
-      return []
-    }
-    return data || []
+      if (error) {
+        console.error('getOtherInvitationsForMembers error:', error)
+        return []
+      }
+      return data || []
+    })
   } catch (err) {
     console.error('getOtherInvitationsForMembers catch:', err)
     return []
@@ -649,13 +666,16 @@ export async function getInvitationsByUser(userId) {
   // Global Sync: if an invitee already responded under another invitation link for this event, resolve it
   const globalStatusMap = {}
   if (memberIds.size > 0) {
-    const { data: globalResponses } = await supabase
-      .from('invitation_member_events')
-      .select('event_id, rsvp_status, invitees!inner(member_id)')
-      .in('invitees.member_id', Array.from(memberIds))
-      .neq('rsvp_status', 'Pending')
+    const globalResponses = await fetchInChunks(Array.from(memberIds), 40, async (chunk) => {
+      const { data } = await supabase
+        .from('invitation_member_events')
+        .select('event_id, rsvp_status, invitees!inner(member_id)')
+        .in('invitees.member_id', chunk)
+        .neq('rsvp_status', 'Pending')
+      return data || []
+    })
 
-    if (globalResponses && globalResponses.length > 0) {
+    if (globalResponses.length > 0) {
       globalResponses.forEach(r => {
         if (r.invitees?.member_id && r.rsvp_status) {
           globalStatusMap[`${r.invitees.member_id}_${r.event_id}`] = r.rsvp_status
@@ -725,13 +745,16 @@ export async function getAllInvitations() {
 
   const globalStatusMap = {}
   if (memberIds.size > 0) {
-    const { data: globalResponses } = await supabase
-      .from('invitation_member_events')
-      .select('event_id, rsvp_status, invitees!inner(member_id)')
-      .in('invitees.member_id', Array.from(memberIds))
-      .neq('rsvp_status', 'Pending')
+    const globalResponses = await fetchInChunks(Array.from(memberIds), 40, async (chunk) => {
+      const { data } = await supabase
+        .from('invitation_member_events')
+        .select('event_id, rsvp_status, invitees!inner(member_id)')
+        .in('invitees.member_id', chunk)
+        .neq('rsvp_status', 'Pending')
+      return data || []
+    })
 
-    if (globalResponses && globalResponses.length > 0) {
+    if (globalResponses.length > 0) {
       globalResponses.forEach(r => {
         if (r.invitees?.member_id && r.rsvp_status) {
           globalStatusMap[`${r.invitees.member_id}_${r.event_id}`] = r.rsvp_status
@@ -1087,28 +1110,32 @@ export async function getUserStats(userId, preloadedInvitations = null) {
   }
 }
 
-export async function getAdminStats() {
+export async function getAdminStats(preloadedInvitations = null, preloadedInvitees = null) {
   const { count: bridesCount } = await supabase.from('users').select('*', { count: 'exact', head: true }).eq('role', 'bride')
   const { count: groomsCount } = await supabase.from('users').select('*', { count: 'exact', head: true }).eq('role', 'groom')
   const { count: familiesCount } = await supabase.from('families').select('*', { count: 'exact', head: true })
   
   // Get all invitees to calculate RSVP stats and family counts
   const { count: exactInviteesCount } = await supabase.from('invitees').select('*', { count: 'exact', head: true })
-  const { data: allInvitees } = await supabase.from('invitees').select('id, family_id')
+  const allInvitees = preloadedInvitees || await getAllInvitees()
   const inviteesCount = exactInviteesCount !== null && exactInviteesCount !== undefined ? exactInviteesCount : (allInvitees ? allInvitees.length : 0)
   const familyIds = new Set((allInvitees || []).map((i) => i.family_id))
   
-  // Get RSVPs from invitation_member_events where invitation is Sent
-  const { data: invs } = await supabase.from('invitations').select('id').in('status', ['Sent', 'WhatsApp Opened', 'RSVP Sent', 'RSVPed'])
-  const validInvIds = invs ? invs.map(i => i.id) : []
+  const invitations = preloadedInvitations || await getAllInvitations()
+
+  // Extract RSVPs from preloaded/resolved invitations or chunked query
+  const sentStatuses = ['Sent', 'WhatsApp Opened', 'RSVP Sent', 'RSVPed']
+  const validInvIds = invitations.filter(i => sentStatuses.includes(i.status)).map(i => i.id)
 
   let allRsvps = []
   if (validInvIds.length > 0) {
-    const { data } = await supabase
-      .from('invitation_member_events')
-      .select('invitee_id, rsvp_status, invitees(member_id)')
-      .in('invitation_id', validInvIds)
-    if (data) allRsvps = data
+    allRsvps = await fetchInChunks(validInvIds, 40, async (chunk) => {
+      const { data } = await supabase
+        .from('invitation_member_events')
+        .select('invitee_id, rsvp_status, invitees(member_id)')
+        .in('invitation_id', chunk)
+      return data || []
+    })
   }
 
   const personRsvps = new Map()
@@ -1131,8 +1158,6 @@ export async function getAdminStats() {
     else if (s.pending > 0) pendingRsvps++
     else if (s.notAttending > 0) notAttending++
   })
-  
-  const invitations = await getAllInvitations()
   
   return {
     totalBrides: bridesCount || 0,
@@ -1164,28 +1189,31 @@ export async function getTncRsvpData() {
   const validInvIds = invs.map(i => i.id)
   const invMap = Object.fromEntries(invs.map(i => [i.id, i]))
 
-  const { data, error } = await supabase
-    .from('invitation_member_events')
-    .select(`
-      invitation_id,
-      rsvp_status,
-      events (event_name),
-      invitees (
-        id,
-        member_id,
-        full_name,
-        surname,
-        mobile,
-        relationship,
-        gender
-      )
-    `)
-    .in('invitation_id', validInvIds)
+  const data = await fetchInChunks(validInvIds, 40, async (chunk) => {
+    const { data: rows, error } = await supabase
+      .from('invitation_member_events')
+      .select(`
+        invitation_id,
+        rsvp_status,
+        events (event_name),
+        invitees (
+          id,
+          member_id,
+          full_name,
+          surname,
+          mobile,
+          relationship,
+          gender
+        )
+      `)
+      .in('invitation_id', chunk)
 
-  if (error) {
-    console.error('Error fetching TNC RSVP Data (junctions):', error)
-    return []
-  }
+    if (error) {
+      console.error('Error fetching TNC RSVP Data (junctions):', error)
+      return []
+    }
+    return rows || []
+  })
 
   return data.map(row => ({
     rsvp_status: row.rsvp_status || 'Pending',

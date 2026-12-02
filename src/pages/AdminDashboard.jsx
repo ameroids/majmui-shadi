@@ -34,9 +34,10 @@ export default function AdminDashboard({ tab = 'overview' }) {
 
   const load = async () => {
     setLoading(true)
-    const [s, inv, invts, fam, u, evt, pv] = await Promise.all([
-      getAdminStats(), getAllInvitations(), getAllInvitees(), getAllFamilies(), getAllUsersSafe(), getEvents(), getGlobalPhaseVisibility()
+    const [inv, invts, fam, u, evt, pv] = await Promise.all([
+      getAllInvitations(), getAllInvitees(), getAllFamilies(), getAllUsersSafe(), getEvents(), getGlobalPhaseVisibility()
     ])
+    const s = await getAdminStats(inv, invts)
     setStats(s); setInvitations(inv); setInvitees(invts); setFamilies(fam); setUsers(u); setEvents(evt); setPhaseVisibility(pv)
     setLoading(false)
   }
@@ -170,16 +171,16 @@ function FamiliesTable({ families, onRefresh }) {
   return (
     <Card className="p-5 sm:p-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-4 gap-3 flex-wrap">
-        <div className="flex items-center gap-3 flex-wrap">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3 w-full sm:w-auto">
           <h2 className="font-display text-xl font-semibold text-emerald-deep flex items-center gap-2">
             Families <Badge tone="neutral">{filtered.length}</Badge>
           </h2>
 
           {/* Filter Pills */}
-          <div className="flex items-center gap-1.5 bg-ivory-soft p-1 rounded-xl border border-ivory-line text-xs font-medium">
+          <div className="flex flex-wrap items-center gap-1.5 bg-ivory-soft p-1 rounded-xl border border-ivory-line text-xs font-medium w-full sm:w-auto">
             <button
               onClick={() => setFilterSource('all')}
-              className={`px-3 py-1.5 rounded-lg transition-all ${
+              className={`px-3 py-1.5 rounded-lg transition-all whitespace-nowrap flex-1 sm:flex-none text-center ${
                 filterSource === 'all'
                   ? 'bg-emerald-deep text-white shadow-xs font-semibold'
                   : 'text-ink/60 hover:text-ink hover:bg-white/50'
@@ -189,13 +190,13 @@ function FamiliesTable({ families, onRefresh }) {
             </button>
             <button
               onClick={() => setFilterSource('manual')}
-              className={`px-3 py-1.5 rounded-lg transition-all flex items-center gap-1 ${
+              className={`px-3 py-1.5 rounded-lg transition-all flex items-center justify-center gap-1 whitespace-nowrap flex-1 sm:flex-none ${
                 filterSource === 'manual'
                   ? 'bg-emerald-deep text-white shadow-xs font-semibold'
                   : 'text-ink/60 hover:text-ink hover:bg-white/50'
               }`}
             >
-              <span>📝 Manual Entries</span>
+              <span>📝 Manual</span>
               <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
                 filterSource === 'manual' ? 'bg-white/20 text-white' : 'bg-gold-light text-gold-deep'
               }`}>
@@ -204,20 +205,20 @@ function FamiliesTable({ families, onRefresh }) {
             </button>
             <button
               onClick={() => setFilterSource('master')}
-              className={`px-3 py-1.5 rounded-lg transition-all ${
+              className={`px-3 py-1.5 rounded-lg transition-all whitespace-nowrap flex-1 sm:flex-none text-center ${
                 filterSource === 'master'
                   ? 'bg-emerald-deep text-white shadow-xs font-semibold'
                   : 'text-ink/60 hover:text-ink hover:bg-white/50'
               }`}
             >
-              Master Data ({masterCount})
+              Master ({masterCount})
             </button>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          <Input placeholder="Search surname or ITS…" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-xs" />
-          <Button variant="ghost" className="text-wine border border-wine/20 hover:bg-wine/5" onClick={handleDeleteAll}>
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
+          <Input placeholder="Search surname or ITS…" value={q} onChange={(e) => setQ(e.target.value)} className="w-full sm:w-56" />
+          <Button variant="ghost" className="text-wine border border-wine/20 hover:bg-wine/5 whitespace-nowrap" onClick={handleDeleteAll}>
             Delete All Families
           </Button>
         </div>
@@ -294,19 +295,111 @@ function FamiliesTable({ families, onRefresh }) {
   )
 }
 
+function buildConfirmationMembers(invitations = []) {
+  const sentStatuses = ['Sent', 'WhatsApp Opened', 'RSVP Sent', 'RSVPed']
+  const rows = []
+
+  invitations.forEach((inv) => {
+    if (!sentStatuses.includes(inv.status)) return
+    const byInvitee = new Map()
+
+    ;(inv.member_events || []).forEach((me) => {
+      const invitee = me.invitees
+      if (!invitee?.id) return
+      if (!byInvitee.has(invitee.id)) {
+        byInvitee.set(invitee.id, {
+          key: `${inv.id}_${invitee.id}`,
+          inviteeId: invitee.id,
+          fullName: invitee.full_name || 'Guest',
+          mobile: invitee.mobile || '',
+          surname: inv.surname || '',
+          invitedBy: inv.invited_by || '',
+          recipientName: inv.recipient_name || '',
+          recipientMobile: inv.recipient_mobile || '',
+          createdAt: inv.sent_at || inv.created_at,
+          events: [],
+          confirmedCount: 0,
+          declinedCount: 0,
+          pendingCount: 0,
+        })
+      }
+
+      const row = byInvitee.get(invitee.id)
+      const st = me.rsvp_status || 'Pending'
+      row.events.push({
+        name: me.events?.event_name || 'Event',
+        status: st,
+      })
+
+      if (['Confirmed', 'Attending', 'Not Attending'].includes(st)) row.confirmedCount++
+      else if (st === 'Declined') row.declinedCount++
+      else row.pendingCount++
+    })
+
+    byInvitee.forEach((row) => {
+      if (row.pendingCount > 0) row.status = 'Pending'
+      else if (row.confirmedCount > 0) row.status = 'Confirmed'
+      else if (row.declinedCount > 0) row.status = 'Declined'
+      else row.status = 'Pending'
+      rows.push(row)
+    })
+  })
+
+  return rows
+}
+
 function InvitationsTable({ invitations = [], invitees = [] }) {
   const [q, setQ] = useState('')
-  const [filterType, setFilterType] = useState('all') // 'all' | 'added' | 'sent' | 'rsvp'
+  const [filterType, setFilterType] = useState('all') // 'all' | 'added' | 'sent' | 'confirmation' | 'rsvp'
+  const [confStatusFilter, setConfStatusFilter] = useState('pending') // 'pending' | 'confirmed' | 'declined' | 'all'
 
   const query = q.trim().toLowerCase()
+  const sentStatuses = ['Sent', 'WhatsApp Opened', 'RSVP Sent', 'RSVPed']
+
+  // Precompute member-wise confirmation records across sent invitations
+  const confirmationMembers = buildConfirmationMembers(invitations)
+
+  const confCounts = confirmationMembers.reduce(
+    (acc, m) => {
+      acc.all++
+      if (m.status === 'Pending') acc.pending++
+      else if (m.status === 'Confirmed') acc.confirmed++
+      else if (m.status === 'Declined') acc.declined++
+      return acc
+    },
+    { all: 0, pending: 0, confirmed: 0, declined: 0 }
+  )
+
+  const filteredConfMembers = confirmationMembers.filter((m) => {
+    const matchesQuery =
+      !query ||
+      m.fullName.toLowerCase().includes(query) ||
+      m.surname.toLowerCase().includes(query) ||
+      m.mobile.includes(query) ||
+      m.recipientName.toLowerCase().includes(query) ||
+      m.recipientMobile.includes(query) ||
+      m.invitedBy.toLowerCase().includes(query)
+    if (!matchesQuery) return false
+
+    if (confStatusFilter === 'pending') return m.status === 'Pending'
+    if (confStatusFilter === 'confirmed') return m.status === 'Confirmed'
+    if (confStatusFilter === 'declined') return m.status === 'Declined'
+    return true
+  })
 
   // 1. Filtered Invitations (Families where card/invitation has been created)
   const filteredInvs = invitations.filter((i) => {
-    const matchesQuery = !query || (i.surname || '').toLowerCase().includes(query) || (i.recipient_mobile || '').includes(query) || (i.invited_by || '').toLowerCase().includes(query)
+    const matchesQuery =
+      !query ||
+      (i.surname || '').toLowerCase().includes(query) ||
+      (i.recipient_mobile || '').includes(query) ||
+      (i.recipient_name || '').toLowerCase().includes(query) ||
+      (i.invitee_names || '').toLowerCase().includes(query) ||
+      (i.invited_by || '').toLowerCase().includes(query)
     if (!matchesQuery) return false
 
     if (filterType === 'sent') {
-      return ['Sent', 'WhatsApp Opened', 'RSVP Sent', 'RSVPed'].includes(i.status)
+      return sentStatuses.includes(i.status)
     }
     if (filterType === 'rsvp') {
       return ['RSVP Sent', 'RSVPed'].includes(i.status)
@@ -340,52 +433,119 @@ function InvitationsTable({ invitations = [], invitees = [] }) {
   })
 
   return (
-    <Card className="p-5 sm:p-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between mb-5 gap-4">
-        <div>
-          <h2 className="font-display text-xl font-semibold text-emerald-deep">
-            {filterType === 'added' ? `Added Invitees (${filteredInvitees.length})` : `Invitations & Invitees (${filterType === 'all' ? invitations.length : filteredInvs.length})`}
-          </h2>
-          <p className="text-xs text-ink/50 mt-0.5">Filter by invitation lifecycle stage: newly added, invitation sent, or RSVP sent.</p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Filter Pills */}
-          <div className="inline-flex bg-ivory-soft p-1 rounded-lg border border-ivory-line text-xs font-medium">
-            <button
-              onClick={() => setFilterType('all')}
-              className={`px-3 py-1.5 rounded-md transition ${filterType === 'all' ? 'bg-emerald-deep text-white shadow-sm' : 'text-ink/60 hover:text-ink'}`}
-            >
-              All Invitations
-            </button>
-            <button
-              onClick={() => setFilterType('added')}
-              className={`px-3 py-1.5 rounded-md transition ${filterType === 'added' ? 'bg-emerald-deep text-white shadow-sm' : 'text-ink/60 hover:text-ink'}`}
-            >
-              📝 Added Invitees ({invitees.filter(i => !['Sent', 'WhatsApp Opened', 'RSVP Sent', 'RSVPed'].includes(i.invitation_status)).length})
-            </button>
-            <button
-              onClick={() => setFilterType('sent')}
-              className={`px-3 py-1.5 rounded-md transition ${filterType === 'sent' ? 'bg-emerald-deep text-white shadow-sm' : 'text-ink/60 hover:text-ink'}`}
-            >
-              📤 Invitation Sent ({invitations.filter(i => ['Sent', 'WhatsApp Opened', 'RSVP Sent', 'RSVPed'].includes(i.status)).length})
-            </button>
-            <button
-              onClick={() => setFilterType('rsvp')}
-              className={`px-3 py-1.5 rounded-md transition ${filterType === 'rsvp' ? 'bg-emerald-deep text-white shadow-sm' : 'text-ink/60 hover:text-ink'}`}
-            >
-              ✉️ RSVP Sent ({invitations.filter(i => ['RSVP Sent', 'RSVPed'].includes(i.status)).length})
-            </button>
+    <Card className="p-4 sm:p-6">
+      <div className="flex flex-col gap-4 mb-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-xl font-semibold text-emerald-deep">
+              {filterType === 'added'
+                ? `Added Invitees (${filteredInvitees.length})`
+                : filterType === 'confirmation'
+                ? `Member Confirmations (${filteredConfMembers.length})`
+                : `Invitations & Invitees (${filterType === 'all' ? invitations.length : filteredInvs.length})`}
+            </h2>
+            <p className="text-xs text-ink/50 mt-0.5">Filter by invitation lifecycle stage: newly added, invitation sent, confirmation, or RSVP sent.</p>
           </div>
 
           <Input 
             placeholder="Search name, ITS, mobile…" 
             value={q} 
             onChange={(e) => setQ(e.target.value)} 
-            className="w-full sm:w-56 text-xs h-9" 
+            className="w-full sm:w-64 text-xs h-9" 
           />
         </div>
+
+        {/* Filter Pills */}
+        <div className="grid grid-cols-2 sm:inline-flex sm:flex-wrap bg-ivory-soft p-1.5 sm:p-1 rounded-xl border border-ivory-line text-[11px] sm:text-xs font-medium gap-1.5 sm:gap-1 self-stretch sm:self-start">
+          <button
+            onClick={() => setFilterType('all')}
+            className={`col-span-2 sm:col-span-1 px-3 py-2 sm:py-1.5 rounded-lg transition text-center whitespace-nowrap ${
+              filterType === 'all' ? 'bg-emerald-deep text-white shadow-sm' : 'text-ink/65 hover:text-ink hover:bg-white/60'
+            }`}
+          >
+            All Invitations
+          </button>
+          <button
+            onClick={() => setFilterType('added')}
+            className={`px-2.5 py-2 sm:py-1.5 rounded-lg transition text-center whitespace-nowrap ${
+              filterType === 'added' ? 'bg-emerald-deep text-white shadow-sm' : 'text-ink/65 hover:text-ink hover:bg-white/60'
+            }`}
+          >
+            📝 Added<span className="hidden sm:inline"> Invitees</span> ({invitees.filter(i => !sentStatuses.includes(i.invitation_status)).length})
+          </button>
+          <button
+            onClick={() => setFilterType('sent')}
+            className={`px-2.5 py-2 sm:py-1.5 rounded-lg transition text-center whitespace-nowrap ${
+              filterType === 'sent' ? 'bg-emerald-deep text-white shadow-sm' : 'text-ink/65 hover:text-ink hover:bg-white/60'
+            }`}
+          >
+            📤 <span className="hidden sm:inline">Invitation </span>Sent ({invitations.filter(i => sentStatuses.includes(i.status)).length})
+          </button>
+          <button
+            onClick={() => setFilterType('confirmation')}
+            className={`px-2.5 py-2 sm:py-1.5 rounded-lg transition text-center whitespace-nowrap ${
+              filterType === 'confirmation' ? 'bg-emerald-deep text-white shadow-sm' : 'text-ink/65 hover:text-ink hover:bg-white/60'
+            }`}
+          >
+            ⏳ Confirmation ({confCounts.pending} Pending)
+          </button>
+          <button
+            onClick={() => setFilterType('rsvp')}
+            className={`px-2.5 py-2 sm:py-1.5 rounded-lg transition text-center whitespace-nowrap ${
+              filterType === 'rsvp' ? 'bg-emerald-deep text-white shadow-sm' : 'text-ink/65 hover:text-ink hover:bg-white/60'
+            }`}
+          >
+            ✉️ RSVP Sent ({invitations.filter(i => ['RSVP Sent', 'RSVPed'].includes(i.status)).length})
+          </button>
+        </div>
       </div>
+
+      {filterType === 'confirmation' && (
+        <div className="mb-5 rounded-xl border border-ivory-line bg-ivory-soft/60 p-3">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 text-[11px] sm:text-xs font-medium w-full">
+            <button
+              onClick={() => setConfStatusFilter('pending')}
+              className={`px-3 py-2 sm:py-1.5 rounded-lg border transition text-center whitespace-nowrap ${
+                confStatusFilter === 'pending'
+                  ? 'bg-amber-100 border-amber-300 text-amber-950 font-semibold shadow-2xs'
+                  : 'bg-white border-ivory-line text-ink/70 hover:text-ink'
+              }`}
+            >
+              ⏳ Pending ({confCounts.pending})
+            </button>
+            <button
+              onClick={() => setConfStatusFilter('confirmed')}
+              className={`px-3 py-2 sm:py-1.5 rounded-lg border transition text-center whitespace-nowrap ${
+                confStatusFilter === 'confirmed'
+                  ? 'bg-emerald-soft border-emerald-deep/30 text-emerald-deep font-semibold shadow-2xs'
+                  : 'bg-white border-ivory-line text-ink/70 hover:text-ink'
+              }`}
+            >
+              ✓ Confirmed ({confCounts.confirmed})
+            </button>
+            <button
+              onClick={() => setConfStatusFilter('declined')}
+              className={`px-3 py-2 sm:py-1.5 rounded-lg border transition text-center whitespace-nowrap ${
+                confStatusFilter === 'declined'
+                  ? 'bg-rose-100 border-rose-300 text-rose-800 font-semibold shadow-2xs'
+                  : 'bg-white border-ivory-line text-ink/70 hover:text-ink'
+              }`}
+            >
+              ✕ Declined ({confCounts.declined})
+            </button>
+            <button
+              onClick={() => setConfStatusFilter('all')}
+              className={`px-3 py-2 sm:py-1.5 rounded-lg border transition text-center whitespace-nowrap ${
+                confStatusFilter === 'all'
+                  ? 'bg-emerald-deep border-emerald-deep text-white font-semibold shadow-2xs'
+                  : 'bg-white border-ivory-line text-ink/70 hover:text-ink'
+              }`}
+            >
+              All Members ({confCounts.all})
+            </button>
+          </div>
+        </div>
+      )}
 
       {filterType === 'added' ? (
         /* Table of Individual Added Invitees (Phase 1) */
@@ -437,8 +597,53 @@ function InvitationsTable({ invitations = [], invitees = [] }) {
             </table>
           </div>
         )
+      ) : filterType === 'confirmation' ? (
+        /* Member-wise Table of Confirmations (Phase 3) */
+        filteredConfMembers.length === 0 ? (
+          <EmptyState icon="⏳" title="No member confirmations match" description="Members from sent invitations will appear here so you can track who is pending, confirmed, or declined." />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm min-w-[760px]">
+              <thead>
+                <tr className="text-left text-xs uppercase tracking-wide text-ink/45 border-b border-ivory-line bg-ivory-soft/40">
+                  <th className="py-2.5 px-3">Member Name</th>
+                  <th className="py-2.5 px-3">Family</th>
+                  <th className="py-2.5 px-3">Events</th>
+                  <th className="py-2.5 px-3">Invited By</th>
+                  <th className="py-2.5 px-3">Contact / Recipient</th>
+                  <th className="py-2.5 px-3">Confirmation</th>
+                  <th className="py-2.5 px-3">Sent On</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-ivory-line">
+                {filteredConfMembers.map((m) => (
+                  <tr key={m.key} className="hover:bg-ivory-soft/30 transition">
+                    <td className="py-3 px-3 font-medium text-ink">{m.fullName}</td>
+                    <td className="py-3 px-3 text-emerald-deep font-medium">{m.surname}</td>
+                    <td className="py-3 px-3 text-xs text-ink/75">
+                      {m.events.map((ev) => ev.name).join(', ')}
+                    </td>
+                    <td className="py-3 px-3 font-medium text-emerald-deep">{m.invitedBy}</td>
+                    <td className="py-3 px-3">
+                      <div className="font-mono text-xs">{m.mobile || m.recipientMobile || '—'}</div>
+                      {!m.mobile && m.recipientName && (
+                        <div className="text-[11px] text-ink/45">Via {m.recipientName}</div>
+                      )}
+                    </td>
+                    <td className="py-3 px-3">
+                      <Badge tone={m.status}>{m.status}</Badge>
+                    </td>
+                    <td className="py-3 px-3 text-xs text-ink/50">
+                      {m.createdAt ? new Date(m.createdAt).toLocaleDateString('en-IN') : '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )
       ) : (
-        /* Table of Invitations (Phase 2 & 3 & 4) */
+        /* Table of Invitations (Phase 2 & 4) */
         filteredInvs.length === 0 ? (
           <EmptyState icon="✉" title="No invitations match" description="Invitations created by couples or TNC will appear here." />
         ) : (
