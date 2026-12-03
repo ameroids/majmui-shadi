@@ -426,7 +426,7 @@ function InvitationsTable({ invitations = [], invitees = [] }) {
               filterType === 'sent' ? 'bg-emerald-deep text-white shadow-sm' : 'text-ink/65 hover:text-ink hover:bg-white/60'
             }`}
           >
-            📤 <span className="hidden sm:inline">Invitation </span>Sent ({invitations.filter(i => sentStatuses.includes(i.status)).length})
+            📤 <span className="hidden sm:inline">Invitation </span>Sent ({confCounts.all})
           </button>
           <button
             onClick={() => setFilterType('confirmation')}
