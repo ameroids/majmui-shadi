@@ -707,10 +707,14 @@ function ManualEntryForm({
   return (
     <div className="mt-5 rounded-xl border border-ivory-line p-4 sm:p-5">
       <h3 className="font-display text-lg font-semibold text-emerald-deep mb-4">{isEdit ? 'Edit Custom Invitee' : 'Add Custom Invitee'}</h3>
-      <div className="max-w-md mb-5">
+      <div className="max-w-md mb-4">
         <Field label="Family / Surname" required>
           <Input value={manualSurname} onChange={(e) => setManualSurname(e.target.value)} placeholder="e.g. Saifuddin" />
         </Field>
+      </div>
+
+      <div className="mb-4 rounded-lg border border-amber-300/80 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-950">
+        <strong>Same Family Only:</strong> Only add members of the <strong>same family</strong> here. For friends, colleagues, or separate families, create a separate custom entry so they receive their own invitation.
       </div>
 
       <div className="space-y-4">

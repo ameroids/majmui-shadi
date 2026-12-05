@@ -402,6 +402,38 @@ export async function updateManualFamily(familyId, { surname, members, hof_its }
   return getFamilyWithMembersById(familyId)
 }
 
+export async function splitMemberToNewFamily(memberId, newSurname) {
+  const cleanSurname = (newSurname || '').trim()
+  if (!cleanSurname) throw new Error('Surname is required to split member.')
+
+  const hofIts = `CUSTOM-FAM-${crypto.randomUUID()}`
+  const { data: newFamily, error: famErr } = await supabase
+    .from('families')
+    .insert([{ hof_its: hofIts, surname: cleanSurname, is_manual: true }])
+    .select()
+    .single()
+
+  if (famErr) throw famErr
+
+  const { error: memErr } = await supabase
+    .from('family_members')
+    .update({ family_id: newFamily.id })
+    .eq('id', memberId)
+
+  if (memErr) {
+    await supabase.from('families').delete().eq('id', newFamily.id)
+    throw memErr
+  }
+
+  // Keep any existing invitees / RSVPs intact while re-pointing them to the new family
+  await supabase
+    .from('invitees')
+    .update({ family_id: newFamily.id, hof_its: hofIts, surname: cleanSurname })
+    .eq('member_id', memberId)
+
+  return newFamily
+}
+
 export async function getAllFamilies() {
   let allFams = []
   let from = 0

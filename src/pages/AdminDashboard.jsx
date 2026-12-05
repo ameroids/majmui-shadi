@@ -8,7 +8,7 @@ import { Field, Input } from '../components/ui/Field'
 import { Spinner } from '../components/ui/Spinner'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
-import { getAdminStats, getAllInvitations, getAllInvitees, getAllFamilies, getAllUsersSafe, getEvents, resetUserData, resetUserPhaseData, deleteFamily, deleteAllFamilies, updateUserPermissions, getGlobalPhaseVisibility, setGlobalPhaseVisibility, summarizeSentConfirmationMembers } from '../lib/db'
+import { getAdminStats, getAllInvitations, getAllInvitees, getAllFamilies, getAllUsersSafe, getEvents, resetUserData, resetUserPhaseData, deleteFamily, deleteAllFamilies, updateUserPermissions, getGlobalPhaseVisibility, setGlobalPhaseVisibility, summarizeSentConfirmationMembers, getFamilyWithMembersById, splitMemberToNewFamily } from '../lib/db'
 import { getTemplate, setTemplate, DEFAULT_TEMPLATE } from '../lib/messageTemplate'
 import Modal from '../components/ui/Modal'
 
@@ -125,6 +125,37 @@ function FamiliesTable({ families, onRefresh }) {
   const [filterSource, setFilterSource] = useState('all') // 'all' | 'manual' | 'master'
   const [deletingId, setDeletingId] = useState(null)
   const [deleteConfirm, setDeleteConfirm] = useState({ open: false, family: null })
+  const [splitModal, setSplitModal] = useState({ open: false, family: null, loading: false, splittingId: null, surnames: {} })
+
+  const openSplitModal = async (family) => {
+    setSplitModal({ open: true, family: { ...family, members: [] }, loading: true, splittingId: null, surnames: {} })
+    const fullFam = await getFamilyWithMembersById(family.id)
+    const initialSurnames = {}
+    ;(fullFam?.members || []).forEach((m) => {
+      const parts = (m.full_name || '').trim().split(/\s+/)
+      initialSurnames[m.id] = parts.length > 1 ? parts[parts.length - 1] : (fullFam?.surname || '')
+    })
+    setSplitModal({ open: true, family: fullFam || family, loading: false, splittingId: null, surnames: initialSurnames })
+  }
+
+  const handleSplitMember = async (member) => {
+    const targetSurname = (splitModal.surnames[member.id] || '').trim()
+    if (!targetSurname) {
+      showToast('Please enter a surname for the new family.', 'error')
+      return
+    }
+    setSplitModal((prev) => ({ ...prev, splittingId: member.id }))
+    try {
+      await splitMemberToNewFamily(member.id, targetSurname)
+      showToast(`Moved ${member.full_name} to their own "${targetSurname}" family.`)
+      const updatedFam = await getFamilyWithMembersById(splitModal.family.id)
+      setSplitModal((prev) => ({ ...prev, family: updatedFam, splittingId: null }))
+      onRefresh()
+    } catch (err) {
+      showToast(`Failed to split member: ${err.message}`, 'error')
+      setSplitModal((prev) => ({ ...prev, splittingId: null }))
+    }
+  }
   
   const manualCount = families.filter(f => f.is_manual || f.manual).length
   const masterCount = families.length - manualCount
@@ -246,7 +277,17 @@ function FamiliesTable({ families, onRefresh }) {
                   <td className="py-3 px-2">
                     {f.is_manual || f.manual ? <Badge tone="default">Manual entry</Badge> : <Badge tone="Sent">Master data</Badge>}
                   </td>
-                  <td className="py-3 px-2 text-right">
+                  <td className="py-3 px-2 text-right space-x-1.5 whitespace-nowrap">
+                    {(f.is_manual || f.manual) && (f.members?.length || 0) > 1 && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="py-1 px-2.5 text-xs"
+                        onClick={() => openSplitModal(f)}
+                      >
+                        Split
+                      </Button>
+                    )}
                     <Button
                       size="sm"
                       variant="ghost"
@@ -290,6 +331,62 @@ function FamiliesTable({ families, onRefresh }) {
         <p className="text-xs text-ink/50 mt-2">
           This will permanently remove this family, its members, and any associated invitee records.
         </p>
+      </Modal>
+
+      <Modal
+        open={splitModal.open}
+        onClose={() => setSplitModal({ open: false, family: null, loading: false, splittingId: null, surnames: {} })}
+        title={`Split Members — ${splitModal.family?.surname || ''} Family`}
+        size="md"
+        footer={
+          <Button variant="ghost" onClick={() => setSplitModal({ open: false, family: null, loading: false, splittingId: null, surnames: {} })}>
+            Close
+          </Button>
+        }
+      >
+        {splitModal.loading ? (
+          <div className="flex items-center gap-2 text-sm text-ink/50 py-6"><Spinner className="h-4 w-4" /> Loading members…</div>
+        ) : (splitModal.family?.members || []).length <= 1 ? (
+          <p className="text-sm text-ink/60 py-4">This family now has only 1 member and does not need splitting.</p>
+        ) : (
+          <div className="space-y-3">
+            <p className="text-xs text-ink/60">
+              Move any unrelated person out into their own separate custom family. Existing invitee records and RSVPs stay intact.
+            </p>
+            <div className="divide-y divide-ivory-line border border-ivory-line rounded-xl overflow-hidden">
+              {(splitModal.family?.members || []).map((m) => (
+                <div key={m.id} className="p-3 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div>
+                    <div className="font-medium text-sm text-ink">{m.full_name}</div>
+                    <div className="text-xs font-mono text-ink/50">{m.mobile || 'No mobile'}</div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      value={splitModal.surnames[m.id] || ''}
+                      onChange={(e) =>
+                        setSplitModal((prev) => ({
+                          ...prev,
+                          surnames: { ...prev.surnames, [m.id]: e.target.value },
+                        }))
+                      }
+                      placeholder="New surname"
+                      className="w-32 text-xs h-8"
+                    />
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      loading={splitModal.splittingId === m.id}
+                      onClick={() => handleSplitMember(m)}
+                      className="whitespace-nowrap text-xs"
+                    >
+                      Move to Own Family
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </Modal>
     </Card>
   )
