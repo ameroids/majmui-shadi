@@ -730,18 +730,28 @@ export async function getInvitationsByUser(userId) {
 }
 
 export async function getAllInvitations() {
-  const { data: invitations, error } = await supabase
-    .from('invitations')
-    .select(`
-      *,
-      users (display_name, username),
-      families (surname, hof_its),
-      family_members (full_name, mobile),
-      invitation_member_events ( rsvp_status, invitees (id, member_id, full_name, mobile, gender), events (id, event_name) )
-    `)
-    .order('created_at', { ascending: false })
-    
-  if (error) return []
+  let invitations = []
+  let from = 0
+  const step = 1000
+
+  while (true) {
+    const { data, error } = await supabase
+      .from('invitations')
+      .select(`
+        *,
+        users (display_name, username),
+        families (surname, hof_its),
+        family_members (full_name, mobile),
+        invitation_member_events ( rsvp_status, invitees (id, member_id, full_name, mobile, gender), events (id, event_name) )
+      `)
+      .range(from, from + step - 1)
+      .order('created_at', { ascending: false })
+
+    if (error || !data || data.length === 0) break
+    invitations = invitations.concat(data)
+    if (data.length < step) break
+    from += step
+  }
 
   const memberIds = new Set()
   invitations.forEach(inv => {
