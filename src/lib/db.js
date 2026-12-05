@@ -884,12 +884,22 @@ export async function getBridesAndGrooms() {
 // --------------------------- Master Data (Families & Events) -------------------------------------------
 
 export async function getEventGuestData() {
-  // Fetch all invitees joined with the user who invited them and their events
-  const { data: invitees, error } = await supabase
-    .from('invitees')
-    .select('*, users (display_name, username), invitation_member_events(event_id)')
-    
-  if (error) return {}
+  // Fetch all invitees joined with the user who invited them and their events (paginated)
+  let invitees = []
+  let from = 0
+  const step = 1000
+
+  while (true) {
+    const { data, error } = await supabase
+      .from('invitees')
+      .select('*, users (display_name, username), invitation_member_events(event_id)')
+      .range(from, from + step - 1)
+
+    if (error || !data || data.length === 0) break
+    invitees = invitees.concat(data)
+    if (data.length < step) break
+    from += step
+  }
 
   // We want to group everything by event_id, then by member_id
   const eventMap = new Map() // event_id -> map(member_id -> array of invitee records)
