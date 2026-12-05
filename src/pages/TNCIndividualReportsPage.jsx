@@ -31,7 +31,7 @@ export default function TNCIndividualReportsPage() {
   
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const [eventDropdownOpen, setEventDropdownOpen] = useState(false)
-  const [statusDropdownOpen, setStatusDropdownOpen] = useState(false)
+  const [statusDropdownOpen, setStatusDropdownOpen] = useState(true)
   const [viewFamilyModal, setViewFamilyModal] = useState(null)
 
   useEffect(() => {
