@@ -1181,7 +1181,7 @@ export function summarizeSentConfirmationMembers(invitations = []) {
     ;(inv.member_events || []).forEach((me) => {
       const invitee = me.invitees
       if (!invitee?.id) return
-      const personKey = invitee.member_id || invitee.id
+      const personKey = invitee.id
 
       if (!byPerson.has(personKey)) {
         byPerson.set(personKey, {
