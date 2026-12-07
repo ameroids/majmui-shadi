@@ -8,10 +8,9 @@ import { Field, Input, Checkbox } from '../components/ui/Field'
 import { Spinner } from '../components/ui/Spinner'
 import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
-import { searchFamiliesByName, getFamilyWithMembersById, createManualFamily, updateManualFamily, checkExistingMembersByIts, saveInvitees, getFamiliesWithInviteesForUser, removeInvitee, getGlobalPhaseVisibility } from '../lib/db'
+import { searchFamiliesByName, getFamilyWithMembersById, createManualFamily, updateManualFamily, checkExistingMembersByIts, saveInvitees, getFamiliesWithInviteesForUser, removeInvitee, removeFamilyFromRoster, getGlobalPhaseVisibility } from '../lib/db'
 import Modal from '../components/ui/Modal'
 import { pickContactNumber, isContactPickerSupported, isValidPhone } from '../lib/contactPicker'
-import DeadlineBanner from '../components/DeadlineBanner'
 
 const NAV = [
   { path: '/dashboard', label: 'Dashboard', icon: '⌂' },
@@ -47,6 +46,7 @@ export default function AddInviteePage() {
     return cached ? JSON.parse(cached) : { phase_1_visible: true, phase_2_visible: true, phase_3_visible: true }
   })
   const [lockedModal, setLockedModal] = useState({ open: false, title: '', message: '' })
+  const [deleteFamilyModal, setDeleteFamilyModal] = useState({ open: false, family: null, deleting: false })
   const [editingFamilyId, setEditingFamilyId] = useState(null)
   const [manualSurname, setManualSurname] = useState('')
   const [manualHofIts, setManualHofIts] = useState('')
@@ -339,6 +339,20 @@ export default function AddInviteePage() {
     refreshList()
   }
 
+  const handleConfirmDeleteFamily = async () => {
+    if (!deleteFamilyModal.family) return
+    setDeleteFamilyModal((prev) => ({ ...prev, deleting: true }))
+    try {
+      await removeFamilyFromRoster(user.id, deleteFamilyModal.family.family_id)
+      showToast(`Deleted ${deleteFamilyModal.family.surname} family and all associated records.`, 'info')
+      setDeleteFamilyModal({ open: false, family: null, deleting: false })
+      refreshList()
+    } catch (err) {
+      showToast(err.message || 'Error deleting family', 'error')
+      setDeleteFamilyModal((prev) => ({ ...prev, deleting: false }))
+    }
+  }
+
   const filteredNav = NAV.filter(n => {
     if (n.path === '/dashboard/add-invitee' && !phaseVisibility.phase_1_visible) return false
     if (n.path === '/dashboard/send-invitation' && !phaseVisibility.phase_2_visible) return false
@@ -348,8 +362,6 @@ export default function AddInviteePage() {
 
   return (
     <DashboardLayout navItems={filteredNav} activePath="/dashboard/add-invitee" roleLabel={user.role}>
-      <DeadlineBanner targetDate="2026-11-28T23:59:59+05:30" />
-
       <div className="flex flex-wrap items-start justify-between gap-4 mb-6">
         <div className="flex-1">
           <h1 className="font-display text-3xl font-semibold text-emerald-deep">Add Invitee</h1>
@@ -528,6 +540,12 @@ export default function AddInviteePage() {
                   >
                     Edit
                   </button>
+                  <button 
+                    onClick={() => setDeleteFamilyModal({ open: true, family: f, deleting: false })}
+                    className="text-xs font-semibold text-rose-600 hover:text-rose-800 tap-target"
+                  >
+                    Delete
+                  </button>
                 </div>
               </div>
               <ul className="space-y-2">
@@ -563,6 +581,44 @@ export default function AddInviteePage() {
         <div className="flex flex-col items-center text-center py-4">
           <div className="w-16 h-16 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center text-3xl mb-4">🔒</div>
           <p className="text-base text-ink/80">{lockedModal.message}</p>
+        </div>
+      </Modal>
+
+      <Modal
+        open={deleteFamilyModal.open}
+        onClose={() => !deleteFamilyModal.deleting && setDeleteFamilyModal({ open: false, family: null, deleting: false })}
+        title="⚠️ Delete Family"
+        size="sm"
+        footer={
+          <div className="flex gap-2 justify-end w-full">
+            <Button
+              variant="ghost"
+              disabled={deleteFamilyModal.deleting}
+              onClick={() => setDeleteFamilyModal({ open: false, family: null, deleting: false })}
+            >
+              Cancel
+            </Button>
+            <Button
+              className="bg-red-600 hover:bg-red-700 text-white font-bold shadow-sm"
+              loading={deleteFamilyModal.deleting}
+              onClick={handleConfirmDeleteFamily}
+            >
+              Yes, Delete All Records
+            </Button>
+          </div>
+        }
+      >
+        <div className="rounded-xl border-2 border-red-500 bg-red-50 p-4 text-center">
+          <div className="w-14 h-14 mx-auto rounded-full bg-red-600 text-white flex items-center justify-center text-2xl mb-3 shadow-sm">
+            ⚠️
+          </div>
+          <h4 className="text-base font-bold text-red-800 mb-1.5">
+            It will delete all records!
+          </h4>
+          <p className="text-xs sm:text-sm text-red-700 leading-relaxed">
+            Deleting <strong>{deleteFamilyModal.family?.surname}</strong> will permanently remove all records for this family from{' '}
+            <strong>Add Invitee, Sent Invitations, Confirmations, and RSVPs</strong>. This action cannot be undone.
+          </p>
         </div>
       </Modal>
 

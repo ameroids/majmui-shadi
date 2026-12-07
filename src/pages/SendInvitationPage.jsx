@@ -82,6 +82,12 @@ export default function SendInvitationPage() {
     loadAll()
   }
 
+  const handleUnmarkSent = async (invitation) => {
+    await updateInvitationStatus(invitation.id, 'WhatsApp Opened')
+    showToast(`Reverted ${invitation.surname} family's invitation to WhatsApp Opened.`)
+    loadAll()
+  }
+
   const [openedRsvpLinks, setOpenedRsvpLinks] = useState(new Set())
 
   const handleMarkRsvpSent = async (invitation) => {
@@ -186,7 +192,8 @@ export default function SendInvitationPage() {
                       <div className="text-xs text-ink/40 font-mono">{inv.recipient_mobile}</div>
                     </td>
                     <td className="py-3 px-4"><Badge tone={inv.status}>{inv.status}</Badge></td>
-                    <td className="py-3 px-4 text-right space-x-2 whitespace-nowrap">
+                    <td className="py-3 px-4 text-right">
+                      <div className="flex flex-wrap items-center justify-end gap-2">
                       {inv.status !== 'Sent' && inv.status !== 'RSVP Sent' && (
                         <Button variant="whatsapp" size="sm" onClick={() => {
                           if (user.can_send_invitations === false) {
@@ -219,6 +226,19 @@ export default function SendInvitationPage() {
                       )}
                       {inv.status === 'Sent' && (
                         <>
+                          <Button variant="ghost" size="sm" className="text-amber-800 hover:bg-amber-50 border border-amber-200" onClick={() => {
+                            if (user.can_send_invitations === false) {
+                              setLockedModal({
+                                open: true,
+                                title: 'Action Locked',
+                                message: 'You cannot send or update invitations. Kindly contact your TNC admin for assistance.'
+                              })
+                              return
+                            }
+                            handleUnmarkSent(inv)
+                          }}>
+                            Unmark Sent
+                          </Button>
                           <Button variant="outline" size="sm" onClick={() => {
                             if (user.can_send_rsvps === false) {
                               setLockedModal({
@@ -248,6 +268,7 @@ export default function SendInvitationPage() {
                           </Button>
                         </>
                       )}
+                      </div>
                     </td>
                   </tr>
                 ))}

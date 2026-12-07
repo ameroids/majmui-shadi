@@ -549,6 +549,22 @@ export async function removeInvitee(userId, inviteeId) {
     .eq('bride_groom_user_id', userId)
 }
 
+export async function removeFamilyFromRoster(userId, familyId) {
+  const { error: invErr } = await supabase
+    .from('invitations')
+    .delete()
+    .eq('bride_groom_user_id', userId)
+    .eq('family_id', familyId)
+  if (invErr) throw invErr
+
+  const { error: memErr } = await supabase
+    .from('invitees')
+    .delete()
+    .eq('bride_groom_user_id', userId)
+    .eq('family_id', familyId)
+  if (memErr) throw memErr
+}
+
 export async function getFamiliesWithInviteesForUser(userId) {
   const invitees = await getInviteesByUser(userId)
   
