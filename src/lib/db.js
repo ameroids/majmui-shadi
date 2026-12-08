@@ -875,7 +875,7 @@ export async function getAllInvitees() {
   while (true) {
     const { data, error } = await supabase
       .from('invitees')
-      .select('*, users(display_name, username, role), invitation_member_events(rsvp_status, events(id, event_name))')
+      .select('id, full_name, surname, relationship, hof_its, member_its, mobile, invitation_status, created_at, family_id, bride_groom_user_id, users(display_name, username, role)')
       .range(from, from + step - 1)
       .order('created_at', { ascending: false })
 
