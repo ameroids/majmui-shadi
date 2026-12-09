@@ -684,6 +684,46 @@ export async function updateInvitationStatus(invitationId, status) {
   return invitation
 }
 
+export async function addEventsToInvitation(invitationId, newPairs) {
+  if (!newPairs || newPairs.length === 0) return
+  const rows = newPairs.map((p) => ({
+    invitation_id: invitationId,
+    invitee_id: p.member_id,
+    event_id: p.event_id,
+  }))
+  const { error } = await supabase
+    .from('invitation_member_events')
+    .upsert(rows, { onConflict: 'invitation_id, invitee_id, event_id', ignoreDuplicates: true })
+  if (error) throw error
+}
+
+export async function updateInvitationEvents(invitationId, addPairs = [], removePairs = []) {
+  if (removePairs.length > 0) {
+    for (const p of removePairs) {
+      const { error } = await supabase
+        .from('invitation_member_events')
+        .delete()
+        .eq('invitation_id', invitationId)
+        .eq('invitee_id', p.invitee_id)
+        .eq('event_id', p.event_id)
+        .eq('rsvp_status', 'Pending')
+      if (error) throw error
+    }
+  }
+
+  if (addPairs.length > 0) {
+    const rows = addPairs.map((p) => ({
+      invitation_id: invitationId,
+      invitee_id: p.invitee_id,
+      event_id: p.event_id,
+    }))
+    const { error } = await supabase
+      .from('invitation_member_events')
+      .upsert(rows, { onConflict: 'invitation_id, invitee_id, event_id', ignoreDuplicates: true })
+    if (error) throw error
+  }
+}
+
 export async function updateInvitationMessage(invitationId, message) {
   const { data: invitation, error } = await supabase
     .from('invitations')

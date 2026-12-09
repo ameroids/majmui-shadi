@@ -11,7 +11,8 @@ import { useAuth } from '../context/AuthContext'
 import { useToast } from '../context/ToastContext'
 import {
   getFamiliesWithInviteesForUser, getEvents, createInvitation,
-  getInvitationsByUser, updateInvitationStatus, updateInvitationMessage, getUserStats, getOtherInvitationsForMembers
+  getInvitationsByUser, updateInvitationStatus, updateInvitationMessage, getUserStats, getOtherInvitationsForMembers,
+  updateInvitationEvents
 } from '../lib/db'
 import { generateMessage, buildWhatsappLink, generateRsvpMessage } from '../lib/messageTemplate'
 import { isVevaanEvent, hasVevaanEvent } from '../lib/vevaan'
@@ -36,6 +37,7 @@ export default function SendInvitationPage() {
   const [stats, setStats] = useState(null)
   const [loading, setLoading] = useState(true)
   const [wizardOpen, setWizardOpen] = useState(false)
+  const [editEventsInv, setEditEventsInv] = useState(null)
   const [lockedModal, setLockedModal] = useState({ open: false, title: '', message: '' })
 
   const loadAll = async () => {
@@ -69,7 +71,7 @@ export default function SendInvitationPage() {
       const link = buildWhatsappLink(invitation.recipient_mobile, invitation.generated_message)
       window.open(link, '_blank', 'noopener,noreferrer')
     }
-    
+
     if (invitation.status === 'Ready') {
       await updateInvitationStatus(invitation.id, 'WhatsApp Opened')
       loadAll()
@@ -108,9 +110,9 @@ export default function SendInvitationPage() {
 
     const rsvpUrl = `${window.location.origin}/rsvp/${invitation.id}`
     const message = generateRsvpMessage(invitation.recipient_name, rsvpUrl)
-    
+
     setOpenedRsvpLinks(prev => new Set([...prev, invitation.id]))
-    
+
     if (window.Android && window.Android.shareToWhatsApp) {
       window.Android.shareToWhatsApp(invitation.recipient_mobile, message)
     } else {
@@ -194,39 +196,13 @@ export default function SendInvitationPage() {
                     <td className="py-3 px-4"><Badge tone={inv.status}>{inv.status}</Badge></td>
                     <td className="py-3 px-4 text-right">
                       <div className="flex flex-wrap items-center justify-end gap-2">
-                      {inv.status !== 'Sent' && inv.status !== 'RSVP Sent' && (
-                        <Button variant="whatsapp" size="sm" onClick={() => {
-                          if (user.can_send_invitations === false) {
-                            setLockedModal({
-                              open: true,
-                              title: 'Action Locked',
-                              message: 'You cannot send or update invitations. Kindly contact your TNC admin for assistance.'
-                            })
-                            return
-                          }
-                          handleOpenWhatsapp(inv)
-                        }}>
-                          Send on WhatsApp
-                        </Button>
-                      )}
-                      {(inv.status !== 'Sent' && inv.status !== 'RSVP Sent') && (
-                        <Button variant="outline" size="sm" onClick={() => {
-                          if (user.can_send_invitations === false) {
-                            setLockedModal({
-                              open: true,
-                              title: 'Action Locked',
-                              message: 'You cannot send or update invitations. Kindly contact your TNC admin for assistance.'
-                            })
-                            return
-                          }
-                          handleMarkSent(inv)
-                        }}>
-                          Mark Sent
-                        </Button>
-                      )}
-                      {inv.status === 'Sent' && (
-                        <>
-                          <Button variant="ghost" size="sm" className="text-amber-800 hover:bg-amber-50 border border-amber-200" onClick={() => {
+                        {inv.status !== 'Sent' && inv.status !== 'RSVP Sent' && (
+                          <Button variant="ghost" size="sm" className="text-emerald-deep hover:bg-emerald-soft border border-emerald-deep/20" onClick={() => setEditEventsInv(inv)}>
+                            Edit Events
+                          </Button>
+                        )}
+                        {inv.status !== 'Sent' && inv.status !== 'RSVP Sent' && (
+                          <Button variant="whatsapp" size="sm" onClick={() => {
                             if (user.can_send_invitations === false) {
                               setLockedModal({
                                 open: true,
@@ -235,39 +211,70 @@ export default function SendInvitationPage() {
                               })
                               return
                             }
-                            handleUnmarkSent(inv)
+                            handleOpenWhatsapp(inv)
                           }}>
-                            Unmark Sent
+                            Send on WhatsApp
                           </Button>
+                        )}
+                        {(inv.status !== 'Sent' && inv.status !== 'RSVP Sent') && (
                           <Button variant="outline" size="sm" onClick={() => {
-                            if (user.can_send_rsvps === false) {
+                            if (user.can_send_invitations === false) {
                               setLockedModal({
                                 open: true,
-                                title: 'RSVP Phase Locked',
-                                message: 'The RSVP phase has not been unlocked yet. Kindly contact your admin for assistance.'
+                                title: 'Action Locked',
+                                message: 'You cannot send or update invitations. Kindly contact your TNC admin for assistance.'
                               })
                               return
                             }
-                            handleSendRsvp(inv)
+                            handleMarkSent(inv)
                           }}>
-                            Send RSVP Link
+                            Mark Sent
                           </Button>
-                          
-                          <Button variant="outline" size="sm" onClick={() => {
-                            if (user.can_send_rsvps === false) {
-                              setLockedModal({
-                                open: true,
-                                title: 'RSVP Phase Locked',
-                                message: 'The RSVP phase has not been unlocked yet. Kindly contact your admin for assistance.'
-                              })
-                              return
-                            }
-                            handleMarkRsvpSent(inv)
-                          }}>
-                            Mark RSVP Sent
-                          </Button>
-                        </>
-                      )}
+                        )}
+                        {inv.status === 'Sent' && (
+                          <>
+                            <Button variant="ghost" size="sm" className="text-amber-800 hover:bg-amber-50 border border-amber-200" onClick={() => {
+                              if (user.can_send_invitations === false) {
+                                setLockedModal({
+                                  open: true,
+                                  title: 'Action Locked',
+                                  message: 'You cannot send or update invitations. Kindly contact your TNC admin for assistance.'
+                                })
+                                return
+                              }
+                              handleUnmarkSent(inv)
+                            }}>
+                              Unmark Sent
+                            </Button>
+                            <Button variant="outline" size="sm" onClick={() => {
+                              if (user.can_send_rsvps === false) {
+                                setLockedModal({
+                                  open: true,
+                                  title: 'RSVP Phase Locked',
+                                  message: 'The RSVP phase has not been unlocked yet. Kindly contact your admin for assistance.'
+                                })
+                                return
+                              }
+                              handleSendRsvp(inv)
+                            }}>
+                              Send RSVP Link
+                            </Button>
+
+                            <Button variant="outline" size="sm" onClick={() => {
+                              if (user.can_send_rsvps === false) {
+                                setLockedModal({
+                                  open: true,
+                                  title: 'RSVP Phase Locked',
+                                  message: 'The RSVP phase has not been unlocked yet. Kindly contact your admin for assistance.'
+                                })
+                                return
+                              }
+                              handleMarkRsvpSent(inv)
+                            }}>
+                              Mark RSVP Sent
+                            </Button>
+                          </>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -293,8 +300,18 @@ export default function SendInvitationPage() {
         onCreated={loadAll}
       />
 
-      <Modal 
-        open={lockedModal.open} 
+      <EditEventsModal
+        invitation={editEventsInv}
+        families={families}
+        events={events}
+        user={user}
+        stats={stats}
+        onClose={() => setEditEventsInv(null)}
+        onSaved={() => { setEditEventsInv(null); loadAll() }}
+      />
+
+      <Modal
+        open={lockedModal.open}
         onClose={() => setLockedModal({ ...lockedModal, open: false })}
         title={lockedModal.title}
         size="sm"
@@ -347,18 +364,18 @@ function InvitationWizard({ open, onClose, families, events, invitations, userId
       getOtherInvitationsForMembers(family.members, userId)
         .then((otherInvites) => {
           const map = {}
-          ;(otherInvites || []).forEach(row => {
-            const memId = row.invitees?.member_id
-            const evtId = row.event_id
-            const evtName = row.events?.event_name || 'this event'
-            const fullMem = family.members.find(m => m.member_id === memId || m.id === row.invitees?.id)
-            if (fullMem && evtId) {
-              map[`${fullMem.id}_${evtId}`] = {
-                memberName: fullMem.full_name,
-                eventName: evtName,
+            ; (otherInvites || []).forEach(row => {
+              const memId = row.invitees?.member_id
+              const evtId = row.event_id
+              const evtName = row.events?.event_name || 'this event'
+              const fullMem = family.members.find(m => m.member_id === memId || m.id === row.invitees?.id)
+              if (fullMem && evtId) {
+                map[`${fullMem.id}_${evtId}`] = {
+                  memberName: fullMem.full_name,
+                  eventName: evtName,
+                }
               }
-            }
-          })
+            })
           setConflictMap(map)
         })
         .catch(err => {
@@ -462,14 +479,14 @@ function InvitationWizard({ open, onClose, families, events, invitations, userId
         member_events: parsedMemberEvents,
         message,
       })
-      
+
       // Replace placeholder with the real confirmation link
       const confirmUrl = `${window.location.origin}/confirm/${record.id}`
       const finalMessage = message.replace('[CONFIRMATION_LINK_PLACEHOLDER]', confirmUrl)
-      
+
       // Update the message in the DB
       await updateInvitationMessage(record.id, finalMessage)
-      
+
       buildLinkAndOpen(record.recipient_mobile, finalMessage)
       await updateInvitationStatus(record.id, 'WhatsApp Opened')
       showToast(`Invitation ready for the ${family.surname} family — WhatsApp opened.`)
@@ -499,33 +516,33 @@ function InvitationWizard({ open, onClose, families, events, invitations, userId
             {filteredFamilies.map((f) => {
               const hasInvitation = invitations.some(inv => inv.family_id === f.family_id)
               return (
-              <button
-                key={f.family_id}
-                onClick={() => !hasInvitation && setFamilyId(f.family_id)}
-                disabled={hasInvitation}
-                className={`w-full text-left rounded-lg border px-4 py-3 transition tap-target ${
-                  hasInvitation ? 'opacity-50 cursor-not-allowed bg-ivory-soft' :
-                  familyId === f.family_id ? 'border-gold bg-gold-light/30' : 'border-ivory-line hover:border-emerald'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex flex-col">
-                    <span className="font-semibold text-emerald-deep">
-                      {f.surname}
-                      {f.members.find(m => m.mobile?.trim()) && (
-                        <span className="text-sm font-normal text-ink/70 ml-1.5">
-                          ({f.members.find(m => m.mobile?.trim()).full_name})
-                        </span>
-                      )}
-                    </span>
+                <button
+                  key={f.family_id}
+                  onClick={() => !hasInvitation && setFamilyId(f.family_id)}
+                  disabled={hasInvitation}
+                  className={`w-full text-left rounded-lg border px-4 py-3 transition tap-target ${hasInvitation ? 'opacity-50 cursor-not-allowed bg-ivory-soft' :
+                      familyId === f.family_id ? 'border-gold bg-gold-light/30' : 'border-ivory-line hover:border-emerald'
+                    }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex flex-col">
+                      <span className="font-semibold text-emerald-deep">
+                        {f.surname}
+                        {f.members.find(m => m.mobile?.trim()) && (
+                          <span className="text-sm font-normal text-ink/70 ml-1.5">
+                            ({f.members.find(m => m.mobile?.trim()).full_name})
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {hasInvitation && <Badge tone="default">Created</Badge>}
+                      <span className="text-xs text-ink/45">{f.members.length} member{f.members.length !== 1 ? 's' : ''}</span>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    {hasInvitation && <Badge tone="default">Created</Badge>}
-                    <span className="text-xs text-ink/45">{f.members.length} member{f.members.length !== 1 ? 's' : ''}</span>
-                  </div>
-                </div>
-              </button>
-            )})}
+                </button>
+              )
+            })}
           </div>
         </div>
       )}
@@ -591,7 +608,7 @@ function InvitationWizard({ open, onClose, families, events, invitations, userId
                               label=""
                             />
                             {conflict && (
-                              <div 
+                              <div
                                 className="inline-flex flex-col items-center justify-center text-[10px] leading-tight text-amber-800 bg-[#fffbeb] border border-[#fcd34d] px-2 py-0.5 rounded shadow-xs font-medium cursor-help"
                                 title={`Already invited to ${e.event_name} by other. You can still invite this person.`}
                               >
@@ -611,12 +628,11 @@ function InvitationWizard({ open, onClose, families, events, invitations, userId
           <div className="mt-3 flex items-center justify-between">
             {activeMembers.length > 0 && !representativeId ? (
               <p className="text-sm font-semibold text-rose-600">Select one representative to receive the WhatsApp message.</p>
-            ) : <div/>}
-            <div className={`text-sm font-semibold px-3 py-1.5 rounded-md ${
-              selectedMemberEvents.size + (stats?.totalSeatsConsumed || 0) > (getUserTotalSeatLimit(user, stats?.extra_thaals)) 
-              ? 'text-rose-700 bg-rose-100' 
-              : 'text-emerald-deep bg-emerald-soft'
-            }`}>
+            ) : <div />}
+            <div className={`text-sm font-semibold px-3 py-1.5 rounded-md ${selectedMemberEvents.size + (stats?.totalSeatsConsumed || 0) > (getUserTotalSeatLimit(user, stats?.extra_thaals))
+                ? 'text-rose-700 bg-rose-100'
+                : 'text-emerald-deep bg-emerald-soft'
+              }`}>
               {selectedMemberEvents.size + (stats?.totalSeatsConsumed || 0)} / {getUserTotalSeatLimit(user, stats?.extra_thaals)}
             </div>
           </div>
@@ -694,9 +710,8 @@ function StepIndicator({ step }) {
     <div className="flex items-center gap-2 mb-6 flex-wrap">
       {STEPS.map((label, i) => (
         <div key={label} className="flex items-center gap-2">
-          <div className={`h-6 w-6 rounded-full flex items-center justify-center text-[11px] font-bold ${
-            i === step ? 'bg-emerald-deep text-ivory' : i < step ? 'bg-gold text-emerald-deep' : 'bg-ivory-line text-ink/40'
-          }`}>
+          <div className={`h-6 w-6 rounded-full flex items-center justify-center text-[11px] font-bold ${i === step ? 'bg-emerald-deep text-ivory' : i < step ? 'bg-gold text-emerald-deep' : 'bg-ivory-line text-ink/40'
+            }`}>
             {i < step ? '✓' : i + 1}
           </div>
           <span className={`text-xs font-semibold ${i === step ? 'text-emerald-deep' : 'text-ink/40'}`}>{label}</span>
@@ -745,5 +760,153 @@ function PreviewStep({ representative, message, setMessage, onSend, creating }) 
         This opens WhatsApp with the number and message pre-filled. You'll still need to press WhatsApp's own Send button.
       </p>
     </div>
+  )
+}
+
+function EditEventsModal({ invitation, families, events, user, stats, onClose, onSaved }) {
+  const { showToast } = useToast()
+  const [selectedPairs, setSelectedPairs] = useState(new Set())
+  const [saving, setSaving] = useState(false)
+
+  const family = families.find((f) => f.family_id === invitation?.family_id)
+  const members = family?.members || []
+
+  const existingMap = new Map()
+  const memberToInviteeId = {}
+    ; (invitation?.member_events || []).forEach((me) => {
+      const matchedMember = members.find(
+        (m) =>
+          (me.invitees?.member_id && me.invitees.member_id === m.id) ||
+          (me.invitees?.id && me.invitees.id === m.id) ||
+          (me.invitees?.full_name && m.full_name && me.invitees.full_name.trim().toLowerCase() === m.full_name.trim().toLowerCase())
+      )
+      const memberId = matchedMember?.id || me.invitees?.member_id || me.invitees?.id
+      const inviteeId = me.invitees?.id
+      const eventId = me.events?.id
+      if (memberId && inviteeId) {
+        memberToInviteeId[memberId] = inviteeId
+      }
+      if (memberId && eventId) {
+        existingMap.set(`${memberId}_${eventId}`, {
+          invitee_id: inviteeId,
+          rsvp_status: me.rsvp_status || 'Pending',
+        })
+      }
+    })
+
+  useEffect(() => {
+    setSelectedPairs(new Set(existingMap.keys()))
+  }, [invitation?.id])
+
+  if (!invitation) return null
+
+  const togglePair = (memberId, eventId) => {
+    const key = `${memberId}_${eventId}`
+    const existing = existingMap.get(key)
+    if (existing && existing.rsvp_status !== 'Pending') return
+    setSelectedPairs((prev) => {
+      const next = new Set(prev)
+      next.has(key) ? next.delete(key) : next.add(key)
+      return next
+    })
+  }
+
+  const addKeys = Array.from(selectedPairs).filter((k) => !existingMap.has(k))
+  const removeKeys = Array.from(existingMap.keys()).filter(
+    (k) => !selectedPairs.has(k) && existingMap.get(k)?.rsvp_status === 'Pending'
+  )
+  const hasChanges = addKeys.length > 0 || removeKeys.length > 0
+
+  const handleSave = async () => {
+    if (!hasChanges) {
+      onClose()
+      return
+    }
+    setSaving(true)
+    try {
+      const addPairs = addKeys.map((k) => {
+        const [member_id, event_id] = k.split('_')
+        return { invitee_id: memberToInviteeId[member_id] || member_id, event_id }
+      })
+      const removePairs = removeKeys.map((k) => {
+        const [, event_id] = k.split('_')
+        return { invitee_id: existingMap.get(k).invitee_id, event_id }
+      })
+      await updateInvitationEvents(invitation.id, addPairs, removePairs)
+      showToast(`Updated events (+${addPairs.length} added, -${removePairs.length} removed) for ${invitation.surname} family.`)
+      onSaved()
+    } catch (err) {
+      showToast(err.message || 'Error updating events', 'error')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const totalAfter = (stats?.totalSeatsConsumed || 0) + addKeys.length - removeKeys.length
+  const limit = getUserTotalSeatLimit(user, stats?.extra_thaals)
+
+  return (
+    <Modal
+      open={!!invitation}
+      onClose={onClose}
+      title={`Edit Events — ${invitation.surname} Family`}
+      size="lg"
+      footer={
+        <div className="flex justify-end gap-2 w-full">
+          <Button variant="ghost" onClick={onClose} disabled={saving}>Cancel</Button>
+          <Button onClick={handleSave} loading={saving} disabled={!hasChanges}>
+            Save Changes
+          </Button>
+        </div>
+      }
+    >
+      <p className="text-xs text-ink/60 mb-3">
+        Events with a received confirmation are locked. You can uncheck unconfirmed events to cancel them, or check new events to add them.
+      </p>
+
+      <div className="overflow-x-auto border border-ivory-line rounded-xl">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="bg-ivory-soft text-left border-b border-ivory-line text-xs uppercase tracking-wide text-ink/55">
+              <th className="py-2.5 px-3">Member</th>
+              {events.map((e) => (
+                <th key={e.id} className="py-2.5 px-3 text-center">{e.event_name}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-ivory-line">
+            {members.map((m) => (
+              <tr key={m.id}>
+                <td className="py-2.5 px-3 font-medium text-ink">{m.full_name}</td>
+                {events.map((e) => {
+                  const key = `${m.id}_${e.id}`
+                  const existing = existingMap.get(key)
+                  const isLocked = existing && existing.rsvp_status !== 'Pending'
+                  const isChecked = selectedPairs.has(key)
+                  return (
+                    <td key={e.id} className="py-2.5 px-3 text-center">
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        disabled={isLocked}
+                        title={isLocked ? `Locked (${existing.rsvp_status})` : ''}
+                        onChange={() => togglePair(m.id, e.id)}
+                        className="h-4 w-4 rounded text-emerald-deep focus:ring-emerald-deep disabled:opacity-50"
+                      />
+                    </td>
+                  )
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="mt-3 flex justify-end">
+        <div className={`text-xs font-semibold px-3 py-1.5 rounded-md ${totalAfter > limit ? 'text-rose-700 bg-rose-100' : 'text-emerald-deep bg-emerald-soft'}`}>
+          Seats: {totalAfter} / {limit}
+        </div>
+      </div>
+    </Modal>
   )
 }
