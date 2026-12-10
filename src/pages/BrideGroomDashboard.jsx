@@ -10,7 +10,7 @@ import ArchMotif from '../components/ArchMotif'
 import { useAuth } from '../context/AuthContext'
 import { getUserStats, getInvitationsByUser, getEvents, getGlobalPhaseVisibility } from '../lib/db'
 import { isVevaanEvent, hasVevaanEvent } from '../lib/vevaan'
-import { getUserTotalSeatLimit } from '../lib/quotaLimits'
+import { getUserTotalSeatLimit, getUserVipLimit } from '../lib/quotaLimits'
 
 const NAV = [
   { path: '/dashboard', label: 'Dashboard', icon: '⌂' },
@@ -133,10 +133,18 @@ export default function BrideGroomDashboard() {
                 {(() => {
                   const vevaanEvent = events.find(e => isVevaanEvent(user.role, e.event_name))
                   const vevaanCount = vevaanEvent ? (stats.seatsPerEvent?.[vevaanEvent.id] || 0) : 0
+                  const vipLimit = getUserVipLimit(user)
                   return (
                     <StatCard 
                       label={`Vevaan Guests (${vevaanEvent ? vevaanEvent.event_name : (user.role === 'groom' ? 'Paan Gulab' : 'Walima')})`}
-                      value={vevaanCount}
+                      value={
+                        vipLimit !== null ? (
+                          <>
+                            {vevaanCount}
+                            <span className="text-xl sm:text-2xl opacity-60"> / {vipLimit}</span>
+                          </>
+                        ) : vevaanCount
+                      }
                       accent
                     />
                   )
@@ -314,16 +322,20 @@ export default function BrideGroomDashboard() {
                   </div>
                 )}
 
-                {stats.declined > 0 && (
-                  <div className="mt-4 p-4 bg-emerald-soft/30 rounded-xl border border-emerald-soft flex items-center justify-between">
-                    <p className="text-emerald-deep font-medium">
-                      🎉 You have {stats.declined} declined seats! You can now invite more people to fill these seats.
-                    </p>
-                    <Link to="/dashboard/add-invitee">
-                      <Button size="sm">Invite More</Button>
-                    </Link>
-                  </div>
-                )}
+                {(() => {
+                  const totalEventDeclined = events.reduce((sum, e) => sum + (stats.eventStats?.[e.id]?.declined || 0), 0)
+                  if (totalEventDeclined <= 0) return null
+                  return (
+                    <div className="mt-4 p-4 bg-emerald-soft/30 rounded-xl border border-emerald-soft flex items-center justify-between">
+                      <p className="text-emerald-deep font-medium">
+                        🎉 You have {totalEventDeclined} declined seats! You can now invite more people to fill these seats.
+                      </p>
+                      <Link to="/dashboard/add-invitee">
+                        <Button size="sm">Invite More</Button>
+                      </Link>
+                    </div>
+                  )
+                })()}
               </section>
             )}
 

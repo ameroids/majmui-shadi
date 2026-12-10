@@ -1111,9 +1111,11 @@ export async function getUserStats(userId, preloadedInvitations = null) {
     rsvps.forEach(r => {
       let currentStatus = r.rsvp_status || 'Pending'
 
-      // Track seats per event for ALL invitations
+      // Track seats per event for ALL invitations (excluding declined/not attending)
       if (r.event_id) {
-        seatsPerEvent[r.event_id] = (seatsPerEvent[r.event_id] || 0) + 1
+        if (currentStatus !== 'Not Attending' && currentStatus !== 'Declined') {
+          seatsPerEvent[r.event_id] = (seatsPerEvent[r.event_id] || 0) + 1
+        }
         
         if (!eventStatsMap[r.event_id]) {
           eventStatsMap[r.event_id] = {
