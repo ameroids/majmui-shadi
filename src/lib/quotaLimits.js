@@ -12,12 +12,12 @@
 
 export const PARTIAL_USERS = {
   '526e4b61-6332-40c0-907d-27b879947826': 40, // Taha Raipuriawala
-  'f46a5967-fa18-4c76-bab0-265a0bcdf95a': 40, // Ummehani Saify
+  'f46a5967-fa18-4c76-bab0-265a0bcdf95a': 280, // Ummehani Saify (fully participating)
   '507f5407-5b98-471f-af23-4e0de5944c51': 40, // Insiya Indorewala
   '6aefd5bc-bffb-43c3-a5e0-9482de790f65': 40, // Ummehani Patrawala
   // Also match by username for robustness
   '60434889': 40,
-  '30900503': 40,
+  '30900503': 280,
   '40420527': 40,
   '60432680': 40,
 }
@@ -58,8 +58,8 @@ export const GROOM_VIP_LIMITS = {
   '7879895186': 80,
   '30343405': 80,   // 8 M Murtaza Rafiq (10 thaals)
   '9039831784': 80,
-  '30346017': 56,   // 9 M Taha battery (7 thaals)
-  '7089084802': 56,
+  '30346017': 160,  // 9 M Taha battery (20 thaals)
+  '7089084802': 160,
   '30433157': 0,    // 11 Murtaza Qutbi (0 thaals)
   '8319710442': 0,
   '30433152': 120,  // 12 Yusuf Qutbi (15 thaals)
@@ -111,7 +111,7 @@ export const GROOM_VIP_BY_NAME = [
   ['mohammed lokmanji', 96],
   ['taher bhai ezzi', 80],
   ['murtaza rafiq', 80],
-  ['taha battery', 56],
+  ['taha battery', 160],
   ['murtaza qutbi', 0],
   ['yusuf qutbi', 120],
   ['abdul qadir', 80],

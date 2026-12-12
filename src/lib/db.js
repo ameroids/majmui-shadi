@@ -1446,6 +1446,37 @@ export async function resetUserPhaseData(userId, phase) {
 }
 
 export async function deleteFamily(familyId) {
+  // 1. Delete invitation_member_events and invitations for this family
+  const { data: invs } = await supabase
+    .from('invitations')
+    .select('id')
+    .eq('family_id', familyId)
+  const invIds = (invs || []).map((i) => i.id)
+  if (invIds.length > 0) {
+    await supabase.from('invitation_member_events').delete().in('invitation_id', invIds)
+    await supabase.from('invitations').delete().in('id', invIds)
+  }
+
+  // 2. Delete invitees (and any remaining invitation_member_events) for this family's members
+  const { data: members } = await supabase
+    .from('family_members')
+    .select('id')
+    .eq('family_id', familyId)
+  const memberIds = (members || []).map((m) => m.id)
+  if (memberIds.length > 0) {
+    const { data: invitees } = await supabase
+      .from('invitees')
+      .select('id')
+      .in('member_id', memberIds)
+    const inviteeIds = (invitees || []).map((inv) => inv.id)
+    if (inviteeIds.length > 0) {
+      await supabase.from('invitation_member_events').delete().in('invitee_id', inviteeIds)
+      await supabase.from('invitees').delete().in('id', inviteeIds)
+    }
+    await supabase.from('family_members').delete().in('id', memberIds)
+  }
+
+  // 3. Delete the family itself
   const { error } = await supabase.from('families').delete().eq('id', familyId)
   if (error) throw error
 }
