@@ -7,6 +7,7 @@ import EmptyState from '../components/ui/EmptyState'
 import { useAuth } from '../context/AuthContext'
 import { getInvitationsByUser, getEvents } from '../lib/db'
 import { isVevaanEvent, hasVevaanEvent } from '../lib/vevaan'
+import { getUserVipLimit, isVipEventForRole } from '../lib/quotaLimits'
 
 const NAV = [
   { path: '/dashboard', label: 'Dashboard', icon: '⌂' },
@@ -78,6 +79,19 @@ export default function SendConfirmationPage() {
           }
         })
       } else {
+        const selectedEvent = events.find(e => e.id === filterEventId)
+        const vipLimit = getUserVipLimit(user)
+        if (selectedEvent && vipLimit !== null && isVipEventForRole(selectedEvent.event_name, user?.role)) {
+          let activeCount = 0
+          invitations.forEach(inv2 => {
+            inv2.member_events?.forEach(me => {
+              if (me.events?.id === filterEventId && me.rsvp_status !== 'Declined' && me.rsvp_status !== 'Not Attending') {
+                activeCount++
+              }
+            })
+          })
+          return Math.max(0, vipLimit - activeCount)
+        }
         // Declined this specific event
         inv.member_events?.forEach(me => {
           if (me.events?.id === filterEventId) {
@@ -89,7 +103,7 @@ export default function SendConfirmationPage() {
       }
     })
     return count
-  }, [invitations, filterEventId])
+  }, [invitations, filterEventId, events, user])
 
   return (
     <DashboardLayout navItems={filteredNav} activePath="/dashboard/send-confirmation" roleLabel={user.role}>
