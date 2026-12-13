@@ -928,7 +928,7 @@ export async function getAllInvitees() {
 }
 
 export async function getBridesAndGrooms() {
-  const [{ data: users, error }, { data: invitees }] = await Promise.all([
+  const [{ data: users, error }, { data: invitees }, { data: invEvents }] = await Promise.all([
     supabase
       .from('users')
       .select('id, username, display_name, role, extra_thaals, total_amount_due, amount_collected, payment_method, payment_date, installments')
@@ -949,6 +949,22 @@ export async function getBridesAndGrooms() {
         from += step
       }
       return { data: allInv }
+    })(),
+    (async () => {
+      let allRows = []
+      let from = 0
+      const step = 1000
+      while (true) {
+        const { data, error } = await supabase
+          .from('invitation_member_events')
+          .select('rsvp_status, invitations!inner(bride_groom_user_id)')
+          .range(from, from + step - 1)
+        if (error || !data || data.length === 0) break
+        allRows = allRows.concat(data)
+        if (data.length < step) break
+        from += step
+      }
+      return { data: allRows }
     })()
   ])
   
@@ -963,9 +979,20 @@ export async function getBridesAndGrooms() {
     })
   }
 
+  const seatsMap = {}
+  if (invEvents) {
+    invEvents.forEach(row => {
+      const uid = row.invitations?.bride_groom_user_id
+      if (uid && row.rsvp_status !== 'Declined' && row.rsvp_status !== 'Not Attending') {
+        seatsMap[uid] = (seatsMap[uid] || 0) + 1
+      }
+    })
+  }
+
   return users.map(u => ({
     ...u,
-    current_invitees_count: countsMap[u.id] || 0
+    current_invitees_count: countsMap[u.id] || 0,
+    seats_consumed: seatsMap[u.id] || 0
   }))
 }
 

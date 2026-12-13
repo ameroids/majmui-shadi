@@ -77,6 +77,8 @@ export default function TNCExtraThaalsPage() {
                 <tr className="text-left text-xs uppercase tracking-wide text-ink/45 border-b border-ivory-line">
                   <th className="py-3 px-2">Bride/Groom</th>
                   <th className="py-3 px-2 text-center">Current Count</th>
+                  <th className="py-3 px-2 text-center">Invitations</th>
+                  <th className="py-3 px-2 text-center">Extra Seats Consumed</th>
                   <th className="py-3 px-2 text-center">Extra Thaals</th>
                   <th className="py-3 px-2 text-center">Extra People Allowed</th>
                 </tr>
@@ -85,8 +87,10 @@ export default function TNCExtraThaalsPage() {
                 {bridesGrooms.map(u => {
                   const extra = u.extra_thaals || 0
                   const currentCount = u.current_invitees_count || 0
+                  const seatsConsumed = u.seats_consumed || 0
                   const baseLimit = getUserBaseSeatLimit(u)
                   const allowedLimit = getUserTotalSeatLimit(u, extra)
+                  const extraSeatsConsumed = Math.max(0, seatsConsumed - allowedLimit)
                   const isOverLimit = currentCount > baseLimit
 
                   return (
@@ -101,6 +105,20 @@ export default function TNCExtraThaalsPage() {
                           {isOverLimit && <span className="text-rose-600 font-bold">⚠️</span>}
                           {currentCount} {currentCount === 1 ? 'person' : 'people'}
                         </span>
+                      </td>
+                      <td className="py-3 px-2 text-center font-semibold text-ink">
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-ivory-soft text-ink border border-ivory-line">
+                          {seatsConsumed} {seatsConsumed === 1 ? 'seat' : 'seats'}
+                        </span>
+                      </td>
+                      <td className="py-3 px-2 text-center font-semibold">
+                        {extraSeatsConsumed > 0 ? (
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-700 border border-rose-300">
+                            +{extraSeatsConsumed}
+                          </span>
+                        ) : (
+                          <span className="text-ink/40">0</span>
+                        )}
                       </td>
                       <td className="py-3 px-2 text-center font-semibold text-emerald-deep">
                         <div className="flex items-center justify-center gap-2">
