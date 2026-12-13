@@ -354,14 +354,7 @@ function InvitationWizard({ open, onClose, families, events, invitations, userId
 
   useEffect(() => {
     if (family) {
-      const initial = new Set()
-      family.members.forEach(m => {
-        events.forEach(e => {
-          if (vipLimit !== null && vipEvent?.id === e.id && existingVipCount >= vipLimit) return
-          initial.add(`${m.id}_${e.id}`)
-        })
-      })
-      setSelectedMemberEvents(initial)
+      setSelectedMemberEvents(new Set())
       setRepresentativeId('')
 
       setLoadingConflicts(true)
