@@ -12,7 +12,7 @@ const TNC_NAV = [
   { path: '/tnc/invitations', label: 'TNC Invites', icon: '💌' },
   { path: '/tnc/reports', label: 'Event Reports', icon: '📊' },
   { path: '/tnc/individual', label: 'Individual Reports', icon: '👤' },
-  { path: '/tnc/rsvp', label: 'RSVP Reports', icon: '✉️' },
+  { path: '/tnc/rsvp', label: 'Confirmations', icon: '✉️' },
   { path: '/tnc/thaals', label: 'Extra Thaals', icon: '🍲' }
 ]
 

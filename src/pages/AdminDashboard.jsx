@@ -55,7 +55,7 @@ export default function AdminDashboard({ tab = 'overview' }) {
         <div className="flex items-center gap-2 text-sm text-ink/50 py-10"><Spinner className="h-4 w-4" /> Loading…</div>
       ) : (
         <>
-          {tab === 'overview' && <Overview stats={stats} events={events} />}
+          {tab === 'overview' && <Overview stats={stats} events={events} invitations={invitations} />}
           {tab === 'families' && <FamiliesTable families={families} onRefresh={load} />}
           {tab === 'invitations' && <InvitationsTable invitations={invitations} invitees={invitees} />}
           {tab === 'users' && <UsersTable users={users} onRefresh={load} />}
@@ -67,7 +67,7 @@ export default function AdminDashboard({ tab = 'overview' }) {
   )
 }
 
-function Overview({ stats, events }) {
+function Overview({ stats, events, invitations }) {
   const cards = [
     ['Total Brides', stats.totalBrides],
     ['Total Grooms', stats.totalGrooms],
@@ -95,13 +95,31 @@ function Overview({ stats, events }) {
       </div>
       
       <h2 className="font-display text-xl font-semibold text-emerald-deep mb-4">RSVP Status</h2>
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mb-8">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mb-6">
         {rsvpCards.map(([label, value]) => (
           <Card key={label} className="p-4 sm:p-5 border-t-4 border-t-gold">
             <p className="text-xs font-semibold uppercase tracking-wide text-ink/45">{label}</p>
             <p className="font-display text-3xl font-semibold mt-1 text-emerald-deep">{value}</p>
           </Card>
         ))}
+      </div>
+
+      <h3 className="font-display text-lg font-semibold text-emerald-deep mb-3">Attending by Event</h3>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 mb-8">
+        {events.map((ev) => {
+          const count = (invitations || []).reduce((sum, inv) => {
+            const matched = (inv.member_events || []).filter(
+              (me) => me.events?.id === ev.id && (me.rsvp_status === 'Confirmed' || me.rsvp_status === 'Attending')
+            ).length
+            return sum + matched
+          }, 0)
+          return (
+            <Card key={ev.id} className="p-4 sm:p-5 border-t-4 border-t-emerald-deep">
+              <p className="text-xs font-semibold uppercase tracking-wide text-ink/45">{ev.event_name} — Attending</p>
+              <p className="font-display text-3xl font-semibold mt-1 text-emerald-deep">{count}</p>
+            </Card>
+          )
+        })}
       </div>
       <Card className="p-5 sm:p-6">
         <h2 className="font-display text-xl font-semibold text-emerald-deep mb-4">Wedding events</h2>

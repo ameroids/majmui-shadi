@@ -23,6 +23,7 @@ export default function SendConfirmationPage() {
   const [events, setEvents] = useState([])
   const [loading, setLoading] = useState(true)
   const [filterEventId, setFilterEventId] = useState('all')
+  const [filterStatus, setFilterStatus] = useState('all')
 
   const loadAll = async () => {
     setLoading(true)
@@ -114,10 +115,10 @@ export default function SendConfirmationPage() {
             Track all RSVPs from your sent invitations. If guests decline, their seats become vacant and you can invite someone else.
           </p>
         </div>
-        <div className="flex flex-col items-end gap-1">
-          <div className="flex gap-4 items-center">
+        <div className="flex flex-col items-start sm:items-end gap-2 w-full sm:w-auto">
+          <div className="flex flex-wrap gap-3 items-center">
             <div className="flex items-center gap-2">
-              <span className="text-sm font-medium text-ink/70">Filter by Event:</span>
+              <span className="text-sm font-medium text-ink/70 whitespace-nowrap">Filter by Event:</span>
               <select
                 className="px-3 py-1.5 bg-white border border-ivory-line rounded-lg text-sm text-ink focus:outline-none focus:ring-2 focus:ring-emerald/20 focus:border-emerald transition-all"
                 value={filterEventId}
@@ -135,8 +136,22 @@ export default function SendConfirmationPage() {
             </div>
 
             <div className="flex items-center gap-2">
+              <span className="text-sm font-medium text-ink/70">Status:</span>
+              <select
+                value={filterStatus}
+                onChange={(e) => setFilterStatus(e.target.value)}
+                className="text-sm border border-ivory-line rounded-lg px-3 py-1.5 bg-white text-ink font-medium focus:outline-none focus:ring-2 focus:ring-emerald-deep/20"
+              >
+                <option value="all">All</option>
+                <option value="Pending">Pending</option>
+                <option value="Confirmed">Confirmed</option>
+                <option value="Declined">Declined</option>
+              </select>
+            </div>
+
+            <div className="flex items-center gap-2">
               {totalDeclined > 0 && (
-                <div className="text-sm font-medium text-wine bg-wine/10 px-3 py-1.5 rounded-full">
+                <div className="text-sm font-medium text-wine bg-wine/10 px-3 py-1.5 rounded-full whitespace-nowrap">
                   {totalDeclined} Vacant Seat{totalDeclined !== 1 ? 's' : ''}
                 </div>
               )}
@@ -177,7 +192,17 @@ export default function SendConfirmationPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {invitations.map(inv => (
+                {invitations
+                  .filter(inv => {
+                    if (filterStatus === 'all') return true
+                    return (inv.member_events || []).some(me => {
+                      if (filterEventId !== 'all' && me.events?.id !== filterEventId) return false
+                      const st = me.rsvp_status || 'Pending'
+                      if (filterStatus === 'Declined') return st === 'Declined' || st === 'Not Attending'
+                      return st === filterStatus
+                    })
+                  })
+                  .map(inv => (
                   <tr key={inv.id} className="hover:bg-gray-50/50">
                     <td className="py-4 px-4 align-top">
                       <div className="font-medium text-ink">

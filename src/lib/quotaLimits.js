@@ -12,12 +12,12 @@
 
 export const PARTIAL_USERS = {
   '526e4b61-6332-40c0-907d-27b879947826': 40, // Taha Raipuriawala
-  'f46a5967-fa18-4c76-bab0-265a0bcdf95a': 280, // Ummehani Saify (fully participating)
+  'f46a5967-fa18-4c76-bab0-265a0bcdf95a': 64, // Ummehani Saify
   '507f5407-5b98-471f-af23-4e0de5944c51': 40, // Insiya Indorewala
   '6aefd5bc-bffb-43c3-a5e0-9482de790f65': 40, // Ummehani Patrawala
   // Also match by username for robustness
   '60434889': 40,
-  '30900503': 280,
+  '30900503': 64,
   '40420527': 40,
   '60432680': 40,
 }

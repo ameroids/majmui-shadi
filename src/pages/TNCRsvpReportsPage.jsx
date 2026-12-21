@@ -11,7 +11,7 @@ const TNC_NAV = [
   { path: '/tnc/invitations', label: 'TNC Invites', icon: '💌' },
   { path: '/tnc/reports', label: 'Event Reports', icon: '📊' },
   { path: '/tnc/individual', label: 'Individual Reports', icon: '👤' },
-  { path: '/tnc/rsvp', label: 'RSVP Reports', icon: '✉️' },
+  { path: '/tnc/rsvp', label: 'Confirmations', icon: '✉️' },
   { path: '/tnc/thaals', label: 'Extra Thaals', icon: '🍲' }
 ]
 
@@ -37,10 +37,6 @@ export default function TNCRsvpReportsPage() {
       
       const byPerson = {}
       rsvpData.forEach(r => {
-        // We only want to show people who accepted (Confirmed, Attending, Not Attending, Pending)
-        // We do NOT want to show people who Declined in Phase 3
-        if (r.rsvp_status === 'Declined') return;
-
         // Group by member_id to merge duplicates from different hosts
         const personKey = r.member_id || r.invitee_id
         if (!byPerson[personKey]) {
@@ -55,8 +51,8 @@ export default function TNCRsvpReportsPage() {
         // Only add the event if we haven't added it yet
         const existingEvent = byPerson[personKey].events.find(e => e.name === r.event_name)
         if (existingEvent) {
-          if (r.rsvp_status === 'Attending') existingEvent.status = 'Attending'
-          else if (r.rsvp_status === 'Not Attending' && existingEvent.status === 'Pending') existingEvent.status = 'Not Attending'
+          if (r.rsvp_status === 'Confirmed' || r.rsvp_status === 'Attending') existingEvent.status = 'Confirmed'
+          else if ((r.rsvp_status === 'Declined' || r.rsvp_status === 'Not Attending') && existingEvent.status === 'Pending') existingEvent.status = 'Declined'
         } else {
           byPerson[personKey].events.push({ name: r.event_name, status: r.rsvp_status })
         }
@@ -78,7 +74,7 @@ export default function TNCRsvpReportsPage() {
 
   return (
     <DashboardLayout navItems={TNC_NAV} activePath="/tnc/rsvp" roleLabel="TNC">
-      <h1 className="font-display text-3xl font-semibold text-emerald-deep mb-1">RSVP Reports</h1>
+      <h1 className="font-display text-3xl font-semibold text-emerald-deep mb-1">Confirmations Reports</h1>
       <p className="text-sm text-ink/60 mb-7">Track RSVP statuses across all invited guests who have been sent an RSVP link.</p>
 
       {loading ? (
@@ -105,8 +101,8 @@ export default function TNCRsvpReportsPage() {
             displayInvitees.forEach(i => {
               let isAttending = false, isPending = false, isNotAttending = false
               i.events.forEach(ev => {
-                if (ev.status === 'Attending') isAttending = true
-                else if (ev.status === 'Not Attending') isNotAttending = true
+                if (ev.status === 'Confirmed' || ev.status === 'Attending') isAttending = true
+                else if (ev.status === 'Declined' || ev.status === 'Not Attending') isNotAttending = true
                 else isPending = true
               })
 
@@ -145,13 +141,13 @@ export default function TNCRsvpReportsPage() {
               <>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4 mb-8">
                   <Stat 
-                    label="Total Attending (People)" 
+                    label="Total Confirmed (People)" 
                     value={displayStats.attending} 
                     male={displayStats.attendingMale} 
                     female={displayStats.attendingFemale} 
                   />
                   <Stat 
-                    label="Total Not Attending" 
+                    label="Total Declined" 
                     value={displayStats.notAttending} 
                   />
                   <Stat 
@@ -162,7 +158,7 @@ export default function TNCRsvpReportsPage() {
 
                 <Card className="p-5 sm:p-6">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
-                    <h2 className="font-display text-xl font-semibold text-emerald-deep">All RSVPs</h2>
+                    <h2 className="font-display text-xl font-semibold text-emerald-deep">All Confirmations</h2>
                     
                     <div className="w-full sm:w-48 relative">
                       <div 
@@ -215,7 +211,7 @@ export default function TNCRsvpReportsPage() {
                       <th className="py-2 px-2">Family</th>
                       <th className="py-2 px-2">Name</th>
                       <th className="py-2 px-2">Invited By</th>
-                      <th className="py-2 px-2">Event RSVPs</th>
+                      <th className="py-2 px-2">Event Confirmations</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -228,8 +224,8 @@ export default function TNCRsvpReportsPage() {
                             <div className="flex flex-col gap-1.5">
                               {i.events.map((ev, idx) => {
                                 let tone = 'default'
-                                if (ev.status === 'Attending') tone = 'success'
-                                if (ev.status === 'Not Attending') tone = 'critical'
+                                if (ev.status === 'Confirmed' || ev.status === 'Attending') tone = 'success'
+                                if (ev.status === 'Declined' || ev.status === 'Not Attending') tone = 'critical'
                                 return (
                                   <div key={idx} className="flex items-center justify-between text-xs w-48 border border-ivory-line bg-white rounded px-2.5 py-1.5 shadow-sm">
                                     <span className="font-medium text-ink/70 truncate">{ev.name}</span>
