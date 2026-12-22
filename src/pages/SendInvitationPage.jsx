@@ -427,10 +427,15 @@ function InvitationWizard({ open, onClose, families, events, invitations, userId
     })
   }
 
+  const resolvedPartnerName =
+    (!partnerName || partnerName.toLowerCase().startsWith('the '))
+      ? (user?.username === '30344256' ? 'Rabab Dewaswala' : user?.username === '30342899' ? 'Taiyeb Jawadwala' : partnerName)
+      : partnerName
+
   const goToPreview = () => {
     const [brideName, groomName] = [
-      userRole === 'bride' ? userName : partnerName,
-      userRole === 'groom' ? userName : partnerName,
+      userRole === 'bride' ? userName : resolvedPartnerName,
+      userRole === 'groom' ? userName : resolvedPartnerName,
     ]
     const parsedMemberEvents = Array.from(selectedMemberEvents).map(str => ({
       member_id: str.split('_')[0],
