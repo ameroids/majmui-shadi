@@ -51,6 +51,11 @@ export function cleanPhone(raw) {
   const isExplicitPlus = trimmed.startsWith('+')
   const digits = trimmed.replace(/\D/g, '')
 
+  // If starts with 91 and has 12 digits (Indian with +91 or 91 code), strip 91
+  if (digits.length === 12 && digits.startsWith('91')) {
+    return digits.slice(2)
+  }
+
   // If number starts with + and has digits, preserve +
   if (isExplicitPlus && digits.length >= 7) {
     return `+${digits}`
@@ -59,11 +64,6 @@ export function cleanPhone(raw) {
   // If 10 digits, it's an Indian local mobile
   if (digits.length === 10) {
     return digits
-  }
-
-  // If starts with 91 and has 12 digits (Indian with 91 code)
-  if (digits.length === 12 && digits.startsWith('91')) {
-    return digits.slice(2) // return standard 10 digit local
   }
 
   // If more than 10 digits, treat as international with country code
