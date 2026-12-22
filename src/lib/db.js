@@ -5,15 +5,12 @@ import { JODA_MAPPING } from './jodaMapping'
 async function fetchInChunks(ids, chunkSize, queryFn) {
   if (!ids || ids.length === 0) return []
   const uniqueIds = Array.from(new Set(ids))
-  const results = []
+  const chunks = []
   for (let i = 0; i < uniqueIds.length; i += chunkSize) {
-    const chunk = uniqueIds.slice(i, i + chunkSize)
-    const rows = await queryFn(chunk)
-    if (rows && rows.length > 0) {
-      results.push(...rows)
-    }
+    chunks.push(uniqueIds.slice(i, i + chunkSize))
   }
-  return results
+  const chunkResults = await Promise.all(chunks.map((chunk) => queryFn(chunk)))
+  return chunkResults.flatMap((rows) => (rows && rows.length > 0 ? rows : []))
 }
 
 // --------------------------- Auth -----------------------------------------
