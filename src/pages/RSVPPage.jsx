@@ -278,28 +278,11 @@ export default function RSVPPage() {
                           </span>
                         ) : (
                           <>
-                            <button
-                              type="button"
-                              onClick={() => handleStatusChange(ev.junction_id, 'Attending')}
-                              className={`px-4 py-1.5 text-sm font-medium rounded-md transition-colors flex-1 sm:flex-none ${
-                                responses[ev.junction_id] === 'Attending' 
-                                  ? 'bg-emerald text-white shadow-sm' 
-                                  : 'text-ink/60 hover:text-ink hover:bg-ivory-soft/50'
-                              }`}
-                            >
-                              Attending
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleStatusChange(ev.junction_id, 'Not Attending')}
-                              className={`px-4 py-1.5 text-sm font-medium rounded-md transition-colors flex-1 sm:flex-none ${
-                                responses[ev.junction_id] === 'Not Attending' 
-                                  ? 'bg-wine text-white shadow-sm' 
-                                  : 'text-ink/60 hover:text-ink hover:bg-ivory-soft/50'
-                              }`}
-                            >
-                              Not Attending
-                            </button>
+                            <span className="px-4 py-1.5 text-sm font-medium rounded-md flex items-center justify-center gap-1.5 bg-emerald/10 text-emerald-deep">
+                              <CheckCircle2 className="w-4 h-4" />
+                              {responses[ev.junction_id] && responses[ev.junction_id] !== 'Pending' ? responses[ev.junction_id] : 'Invited'}
+                            </span>
+                            
                           </>
                         )}
                         </div>
@@ -333,20 +316,11 @@ export default function RSVPPage() {
                       {formError}
                     </div>
                   )}
-                  <Button
-                    type="submit"
-                    className="w-full text-lg py-4 rounded-xl font-medium shadow-md hover:shadow-lg transition-all"
-                    disabled={submitting}
-                  >
-                    {submitting ? (
-                      <>
-                        <Loader2 className="w-5 h-5 mr-2 animate-spin" />
-                        Submitting...
-                      </>
-                    ) : (
-                      'Submit RSVP'
-                    )}
-                  </Button>
+                  <div className="p-4 rounded-xl bg-emerald-soft/30 border border-emerald-soft text-center">
+                    <p className="text-emerald-deep font-medium">
+                      Gentle Reminder — We look forward to welcoming your family!
+                    </p>
+                  </div>
                 </>
               )}
             </div>

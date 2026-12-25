@@ -364,6 +364,20 @@ export default function TNCInvitationsPage() {
                           >
                             {inv.status === 'Sent' ? 'Reopen WhatsApp' : 'Send WhatsApp'}
                           </Button>
+                          {inv.status === 'Sent' && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                const rsvpUrl = `${window.location.origin}/rsvp/${inv.id}`
+                                const msg = `Dear ${inv.recipient_name || 'Guest'},\n\nGentle reminder for Majmui Shaadi! Please view your event schedule here:\n${rsvpUrl}\n\nWith warm regards,\nAnjuman-e-Saifee (TNC)\nMajmui Shaadi`
+                                const link = buildWhatsappLink(inv.recipient_mobile, msg)
+                                window.open(link, '_blank', 'noopener,noreferrer')
+                              }}
+                            >
+                              Send Reminder
+                            </Button>
+                          )}
                           {inv.status !== 'Sent' && (
                             <Button
                               variant="outline"
@@ -769,15 +783,7 @@ function TNCInvitationWizard({ open, onClose, onCreated, families, events, invit
       event_id: str.split('_')[1]
     }))
 
-    const msg = generateMessage({
-      recipientName: representative.full_name,
-      activeMembers,
-      events: activeEvents,
-      memberEvents: parsedMemberEvents,
-      brideName: 'Majmui Shaadi',
-      groomName: 'Majmui Shaadi',
-      senderName: userName
-    })
+    const msg = `Dear ${representative.full_name},\n\nYou are warmly invited to celebrate Majmui Shaadi!\n\nPlease click the link below to view your personalized digital invitation, event schedule, and confirm your family's attendance:\n[CONFIRMATION_LINK_PLACEHOLDER]\n\nWith warm regards,\nAnjuman-e-Saifee (TNC)\nMajmui Shaadi`
     setMessage(msg)
     setStep(2)
   }

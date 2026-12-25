@@ -629,14 +629,55 @@ export async function createInvitation(userId, payload) {
     
   if (error) throw error
   
-  const memberEventJunctions = payload.member_events.map(me => ({
-    invitation_id: record.id,
-    invitee_id: me.member_id,
-    event_id: me.event_id
-  }))
-  await supabase.from('invitation_member_events').insert(memberEventJunctions)
+  const rawIds = [...new Set(payload.member_events.map(me => me.member_id))]
+  const { data: existingById } = await supabase.from('invitees').select('id').in('id', rawIds)
+  const validInviteeIds = new Set((existingById || []).map(r => r.id))
+  const idMap = {}
+  rawIds.forEach(id => { if (validInviteeIds.has(id)) idMap[id] = id })
+
+  const missingIds = rawIds.filter(id => !idMap[id])
+  if (missingIds.length > 0) {
+    const { data: byMember } = await supabase
+      .from('invitees')
+      .select('id, member_id')
+      .eq('bride_groom_user_id', userId)
+      .in('member_id', missingIds)
+    ;(byMember || []).forEach(r => { idMap[r.member_id] = r.id })
+
+    const stillMissing = missingIds.filter(id => !idMap[id])
+    if (stillMissing.length > 0) {
+      const { data: fms } = await supabase
+        .from('family_members')
+        .select('id, full_name, mobile, its_no, gender, age, family_id')
+        .in('id', stillMissing)
+      if (fms && fms.length > 0) {
+        const toInsert = fms.map(fm => ({
+          bride_groom_user_id: userId,
+          family_id: fm.family_id || payload.family_id,
+          member_id: fm.id,
+          full_name: fm.full_name,
+          mobile: fm.mobile,
+          its_no: fm.its_no,
+          gender: fm.gender,
+          age: fm.age,
+          invitation_status: 'Ready',
+        }))
+        const { data: inserted } = await supabase.from('invitees').insert(toInsert).select('id, member_id')
+        ;(inserted || []).forEach(r => { idMap[r.member_id] = r.id })
+      }
+    }
+  }
+
+  const memberEventJunctions = payload.member_events
+    .map(me => ({
+      invitation_id: record.id,
+      invitee_id: idMap[me.member_id] || me.member_id,
+      event_id: me.event_id
+    }))
+  const { error: jErr } = await supabase.from('invitation_member_events').insert(memberEventJunctions)
+  if (jErr) throw jErr
   
-  const inviteeIds = [...new Set(payload.member_events.map(me => me.member_id))]
+  const inviteeIds = [...new Set(memberEventJunctions.map(me => me.invitee_id))]
   
   await supabase
     .from('invitees')

@@ -257,7 +257,7 @@ export default function SendInvitationPage() {
                               }
                               handleSendRsvp(inv)
                             }}>
-                              Send RSVP Link
+                              Send Reminder
                             </Button>
 
                             <Button variant="outline" size="sm" onClick={() => {
@@ -271,7 +271,7 @@ export default function SendInvitationPage() {
                               }
                               handleMarkRsvpSent(inv)
                             }}>
-                              Mark RSVP Sent
+                              Mark Reminder Sent
                             </Button>
                           </>
                         )}
