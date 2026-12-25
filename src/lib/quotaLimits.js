@@ -76,8 +76,8 @@ export const BRIDE_VIP_LIMITS = {
   '30900229': 136,  // 3 Zenab Chakri (17 thaals)
   '9754053152': 136,
   '9425956003': 112, // 4 Nafisa maloo (14 thaals)
-  '604731720': 56,  // 5 Amatullah (7 thaals)
-  '8517831364': 56,
+  '604731720': 64,  // 5 Amatullah (8 thaals)
+  '8517831364': 64,
   '30804830': 88,   // 6 sakina lokmanji (11 thaals)
   '7974626946': 88,
   '30341524': 96,   // 7 Fatema rajod (12 thaals)
@@ -124,7 +124,7 @@ export const BRIDE_VIP_BY_NAME = [
   ['nafisa maloo', 112],
   ['nafisa malo', 112],
   ['nafisa', 112],
-  ['amatullah', 56],
+  ['amatullah', 64],
   ['sakina lokmanji', 88],
   ['fatema rajod', 96],
   ['insiya indore', 64],
