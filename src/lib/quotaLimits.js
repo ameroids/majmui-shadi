@@ -136,6 +136,12 @@ export const BRIDE_VIP_BY_NAME = [
   ['fatema gharyali', 80],
 ]
 
+export function isGeneralLimitExempt(user) {
+  if (!user) return false
+  const username = user.username ? String(user.username).trim() : ''
+  return username === '30341406' || user.id === 'b7a9aa4e-9222-4da0-ac1e-3c171d728f34'
+}
+
 export function getUserVipLimit(user) {
   if (!user || !user.role) return null
   const map = user.role === 'groom' ? GROOM_VIP_LIMITS : user.role === 'bride' ? BRIDE_VIP_LIMITS : null

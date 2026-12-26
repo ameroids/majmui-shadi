@@ -16,7 +16,7 @@ import {
 } from '../lib/db'
 import { generateMessage, buildWhatsappLink, generateRsvpMessage } from '../lib/messageTemplate'
 import { isVevaanEvent, hasVevaanEvent } from '../lib/vevaan'
-import { getUserTotalSeatLimit, getUserVipLimit, isVipEventForRole } from '../lib/quotaLimits'
+import { getUserTotalSeatLimit, getUserVipLimit, isVipEventForRole, isGeneralLimitExempt } from '../lib/quotaLimits'
 
 const NAV = [
   { path: '/dashboard', label: 'Dashboard', icon: '⌂' },
@@ -478,9 +478,10 @@ function InvitationWizard({ open, onClose, families, events, invitations, userId
       family.members.every((m) => events.some((e) => selectedMemberEvents.has(`${m.id}_${e.id}`)))
   )
 
+  const isGeneralExempt = isGeneralLimitExempt(user)
   const generalLimit = getUserTotalSeatLimit(user, stats?.extra_thaals)
   const generalTotalAfter = selectedMemberEvents.size + (stats?.totalSeatsConsumed || 0)
-  const generalExceeded = selectedMemberEvents.size > 0 && generalTotalAfter > generalLimit
+  const generalExceeded = !isGeneralExempt && selectedMemberEvents.size > 0 && generalTotalAfter > generalLimit
 
   const canProceed = [
     Boolean(familyId),
@@ -633,7 +634,7 @@ function InvitationWizard({ open, onClose, families, events, invitations, userId
                             <Checkbox
                               id={`grid-${m.id}-${e.id}`}
                               checked={selectedMemberEvents.has(`${m.id}_${e.id}`)}
-                              disabled={(vipLimit !== null && vipEvent?.id === e.id && !selectedMemberEvents.has(`${m.id}_${e.id}`) && totalVipAfter >= vipLimit) || (!selectedMemberEvents.has(`${m.id}_${e.id}`) && generalTotalAfter >= generalLimit)}
+                              disabled={(vipLimit !== null && vipEvent?.id === e.id && !selectedMemberEvents.has(`${m.id}_${e.id}`) && totalVipAfter >= vipLimit) || (!isGeneralExempt && !selectedMemberEvents.has(`${m.id}_${e.id}`) && generalTotalAfter >= generalLimit)}
                               onChange={() => toggleMemberEvent(m.id, e.id)}
                               label=""
                             />
@@ -891,9 +892,10 @@ function EditEventsModal({ invitation, families, events, invitations, user, stat
     }
   }
 
+  const isGeneralExempt = isGeneralLimitExempt(user)
   const totalAfter = (stats?.totalSeatsConsumed || 0) + addKeys.length - removeKeys.length
   const limit = getUserTotalSeatLimit(user, stats?.extra_thaals)
-  const generalExceeded = addKeys.length > 0 && totalAfter > limit
+  const generalExceeded = !isGeneralExempt && addKeys.length > 0 && totalAfter > limit
 
   const vipLimit = getUserVipLimit(user)
   const vipEvent = events.find((e) => isVipEventForRole(e.event_name, user?.role))
@@ -955,7 +957,7 @@ function EditEventsModal({ invitation, families, events, invitations, user, stat
                       <input
                         type="checkbox"
                         checked={isChecked}
-                        disabled={isLocked || (vipLimit !== null && vipEvent?.id === e.id && !isChecked && totalVipAfter >= vipLimit) || (!isChecked && totalAfter >= limit)}
+                        disabled={isLocked || (vipLimit !== null && vipEvent?.id === e.id && !isChecked && totalVipAfter >= vipLimit) || (!isGeneralExempt && !isChecked && totalAfter >= limit)}
                         title={isLocked ? `Locked (${existing.rsvp_status})` : ''}
                         onChange={() => togglePair(m.id, e.id)}
                         className="h-4 w-4 rounded text-emerald-deep focus:ring-emerald-deep disabled:opacity-50"
