@@ -459,13 +459,13 @@ function InvitationWizard({ open, onClose, families, events, invitations, userId
   const vipEvent = events.find((e) => isVipEventForRole(e.event_name, user?.role))
   const existingVipCount = vipEvent
     ? (invitations || []).reduce(
-        (sum, inv) =>
-          sum +
-          (inv.member_events || []).filter(
-            (me) => me.events?.id === vipEvent.id && me.rsvp_status !== 'Declined' && me.rsvp_status !== 'Not Attending'
-          ).length,
-        0
-      )
+      (sum, inv) =>
+        sum +
+        (inv.member_events || []).filter(
+          (me) => me.events?.id === vipEvent.id && me.rsvp_status !== 'Declined' && me.rsvp_status !== 'Not Attending'
+        ).length,
+      0
+    )
     : 0
   const selectedVipCount = vipEvent
     ? Array.from(selectedMemberEvents).filter((k) => k.endsWith(`_${vipEvent.id}`)).length
@@ -475,7 +475,7 @@ function InvitationWizard({ open, onClose, families, events, invitations, userId
 
   const everyMemberHasEvent = Boolean(
     family?.members?.length &&
-      family.members.every((m) => events.some((e) => selectedMemberEvents.has(`${m.id}_${e.id}`)))
+    family.members.every((m) => events.some((e) => selectedMemberEvents.has(`${m.id}_${e.id}`)))
   )
 
   const isGeneralExempt = isGeneralLimitExempt(user)
@@ -551,7 +551,7 @@ function InvitationWizard({ open, onClose, families, events, invitations, userId
                   onClick={() => !hasInvitation && setFamilyId(f.family_id)}
                   disabled={hasInvitation}
                   className={`w-full text-left rounded-lg border px-4 py-3 transition tap-target ${hasInvitation ? 'opacity-50 cursor-not-allowed bg-ivory-soft' :
-                      familyId === f.family_id ? 'border-gold bg-gold-light/30' : 'border-ivory-line hover:border-emerald'
+                    familyId === f.family_id ? 'border-gold bg-gold-light/30' : 'border-ivory-line hover:border-emerald'
                     }`}
                 >
                   <div className="flex items-center justify-between">
@@ -664,15 +664,14 @@ function InvitationWizard({ open, onClose, families, events, invitations, userId
             ) : <div />}
             <div className="flex flex-wrap items-center gap-2">
               {vipLimit !== null && vipEvent && (
-                <div className={`text-sm font-semibold px-3 py-1.5 rounded-md ${
-                  vipExceeded ? 'text-rose-700 bg-rose-100' : 'text-amber-900 bg-amber-100'
-                }`}>
+                <div className={`text-sm font-semibold px-3 py-1.5 rounded-md ${vipExceeded ? 'text-rose-700 bg-rose-100' : 'text-amber-900 bg-amber-100'
+                  }`}>
                   {vipEvent.event_name} VIP: {totalVipAfter} / {vipLimit}
                 </div>
               )}
               <div className={`text-sm font-semibold px-3 py-1.5 rounded-md ${selectedMemberEvents.size + (stats?.totalSeatsConsumed || 0) > (getUserTotalSeatLimit(user, stats?.extra_thaals))
-                  ? 'text-rose-700 bg-rose-100'
-                  : 'text-emerald-deep bg-emerald-soft'
+                ? 'text-rose-700 bg-rose-100'
+                : 'text-emerald-deep bg-emerald-soft'
                 }`}>
                 {selectedMemberEvents.size + (stats?.totalSeatsConsumed || 0)} / {getUserTotalSeatLimit(user, stats?.extra_thaals)}
               </div>
@@ -901,13 +900,13 @@ function EditEventsModal({ invitation, families, events, invitations, user, stat
   const vipEvent = events.find((e) => isVipEventForRole(e.event_name, user?.role))
   const existingVipCount = vipEvent
     ? (invitations || []).reduce(
-        (sum, inv) =>
-          sum +
-          (inv.member_events || []).filter(
-            (me) => me.events?.id === vipEvent.id && me.rsvp_status !== 'Declined' && me.rsvp_status !== 'Not Attending'
-          ).length,
-        0
-      )
+      (sum, inv) =>
+        sum +
+        (inv.member_events || []).filter(
+          (me) => me.events?.id === vipEvent.id && me.rsvp_status !== 'Declined' && me.rsvp_status !== 'Not Attending'
+        ).length,
+      0
+    )
     : 0
   const addedVipCount = vipEvent ? addKeys.filter((k) => k.endsWith(`_${vipEvent.id}`)).length : 0
   const removedVipCount = vipEvent ? removeKeys.filter((k) => k.endsWith(`_${vipEvent.id}`)).length : 0

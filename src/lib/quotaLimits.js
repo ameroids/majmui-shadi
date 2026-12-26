@@ -50,8 +50,8 @@ export const GROOM_VIP_LIMITS = {
   '40419844': 136,  // 3 Husain pipariya (17 thaals)
   '9425475483': 136,
   '9425956003': 160, // 4 Ibrahim Salim (20 thaals)
-  '60461686': 96,   // 5 Taikhum charwa (12 thaals)
-  '7089131154': 96,
+  '60461686': 112,  // 5 Taikhum charwa (14 thaals)
+  '7089131154': 112,
   '30347583': 96,   // 6 mohammed lokmanji (12 thaals)
   '7581881953': 96,
   '30421697': 88,   // 7 Taher bhai Ezzi (11 thaals)
@@ -107,7 +107,7 @@ export const GROOM_VIP_BY_NAME = [
   ['hatim dhari', 80],
   ['husain pipariya', 136],
   ['ibrahim salim', 160],
-  ['taikhum charwa', 96],
+  ['taikhum charwa', 112],
   ['mohammed lokmanji', 96],
   ['taher bhai ezzi', 88],
   ['murtaza rafiq', 80],
